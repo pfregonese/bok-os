@@ -4,9 +4,9 @@
  * leftmost column and bit0 the rightmost, so a row literally reads left-to-right as
  * written. Deliberately small right now: the letters for "BOK OS" / "HELLO WORLD"
  * (B D E H K L O R S W), digits 0-9 for the Milestone 3 scheduler demo's live counter,
- * and A C F I N T V Y for Milestone 4's SD test status messages -- more glyphs get added
- * here as Bok OS actually needs to render more text, rather than front-loading a full
- * alphabet nothing uses yet.
+ * A C F I N T V Y for Milestone 4's SD test status messages, and M P for its FatFs
+ * mount/open messages -- more glyphs get added here as Bok OS actually needs to render
+ * more text, rather than front-loading a full alphabet nothing uses yet.
  *
  * Every glyph was drawn as a 7-row x 5-column grid first (# = on, . = off) and the hex
  * below is a direct transcription of that grid, not computed indirectly -- e.g. 'B' row 0
@@ -81,6 +81,10 @@ static const Glyph GLYPHS[] = {
     {'V', {0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04}},
     /* Y: #...#  #...#  .#.#.  ..#..  ..#..  ..#..  ..#.. */
     {'Y', {0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04}},
+    /* M: #...#  ##.##  #.#.#  #...#  #...#  #...#  #...# */
+    {'M', {0x11, 0x1B, 0x15, 0x11, 0x11, 0x11, 0x11}},
+    /* P: ####.  #...#  #...#  ####.  #....  #....  #.... */
+    {'P', {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10}},
 };
 
 #define GLYPH_COUNT (sizeof(GLYPHS) / sizeof(GLYPHS[0]))

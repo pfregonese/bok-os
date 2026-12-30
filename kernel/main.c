@@ -26,6 +26,7 @@
  */
 
 #include "display.h"
+#include "ff.h"
 #include "font.h"
 #include "gpio.h"
 #include "heap.h"
@@ -33,6 +34,8 @@
 #include "systick.h"
 #include "task.h"
 #include "usart.h"
+#include <string.h> /* declarations only -- kernel/libc_shim.c provides these, see its
+                        header comment for why a freestanding build needs that at all */
 
 void clock_init(void);
 
@@ -137,6 +140,42 @@ static void sd_self_test(void) {
   draw_status_line(match ? "SD TEST OK" : "SD TEST FAIL");
 }
 
+/* Mounts whatever FAT filesystem is already on the card (not formatting it -- FF_USE_MKFS
+ * is off, see include/ffconf.h), writes a small test file, reads it back, and compares.
+ * Own file, own name ("BOKOS.TXT") -- doesn't touch anything already on the card. */
+static void fatfs_self_test(void) {
+  static FATFS fs;
+  static FIL file;
+  const char *test_string = "BOK OS WAS HERE";
+  char read_buf[32] = {0};
+  UINT bw = 0;
+  UINT br = 0;
+
+  if (f_mount(&fs, "", 1) != FR_OK) {
+    draw_status_line("FATFS MNT FAIL");
+    return;
+  }
+
+  if (f_open(&file, "BOKOS.TXT", FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) {
+    draw_status_line("FATFS OPEN FAIL");
+    return;
+  }
+  f_write(&file, test_string, (UINT)strlen(test_string), &bw);
+  f_close(&file);
+
+  if (f_open(&file, "BOKOS.TXT", FA_READ) != FR_OK) {
+    draw_status_line("FATFS READ FAIL");
+    return;
+  }
+  f_read(&file, read_buf, sizeof(read_buf) - 1, &br);
+  f_close(&file);
+
+  bool match = (bw == strlen(test_string)) && (br == strlen(test_string)) &&
+               (memcmp(read_buf, test_string, br) == 0);
+
+  draw_status_line(match ? "FATFS TEST OK" : "FATFS TEST FAIL");
+}
+
 static void task_vibro_pulse(void) {
   for (;;) {
     gpio_set(&VIBRO);
@@ -190,8 +229,11 @@ int main(void) {
   gpio_clear(&VIBRO);
 
   sd_self_test();
+  delay_ms(3000); /* readable before fatfs_self_test() overwrites the same screen row */
+
+  fatfs_self_test();
   /* task_screen_counter (below) redraws this same screen row once the scheduler starts --
-   * pause here so the SD test result is actually readable before that happens. */
+   * pause here so the FatFs test result is actually readable before that happens. */
   delay_ms(3000);
 
   task_create(task_vibro_pulse, 512);

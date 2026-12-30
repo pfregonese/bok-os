@@ -120,10 +120,18 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       "SD TEST OK"/"FAIL" on screen. **Confirmed on real hardware (2026-12-30), first
       flash, no debugging needed**: full bring-up sequence (CMD0→CMD8→ACMD41→CMD58) and
       the read-write-verify round trip both worked correctly against a real card.
-- [ ] Filesystem: vendor FatFs (MIT-licensed, standard for exactly this use case) rather than
-      hand-rolling FAT — reserve from-scratch effort for the kernel/drivers, not re-deriving a
-      30-year-old spec. Deliberately sequenced after the raw block driver is confirmed
-      working on real hardware, not built on top of an unverified layer.
+- [x] Filesystem: FatFs vendored (BSD-3-Clause, same distribution the official firmware
+      itself uses — `STMicroelectronics/stm32-mw-fatfs`) rather than hand-rolling FAT —
+      reserved from-scratch effort for the kernel/drivers, not re-deriving a 30-year-old
+      spec. `kernel/diskio.c` (glue to `kernel/sdcard.c`) and `include/ffconf.h`
+      (configuration: LFN/exFAT off for now, 512-byte fixed sectors, no RTC) are
+      original; `ff.c`/`ff.h` are unmodified. Also needed five `<string.h>` functions
+      (`memcpy`/`memset`/`memcmp`/`strlen`/`strchr`) that a freestanding `-nostdlib` build
+      doesn't get for free — written in `kernel/libc_shim.c` rather than pulling in a real
+      C library for five functions. Self-test added to `kernel/main.c`: mount the card's
+      existing filesystem (not formatting it), write a small file, read it back, compare.
+      **Not yet confirmed on real hardware** — needs flashing against an actual card with
+      a FAT filesystem already on it.
 
 ## Milestone 5 — The actual Flipper features
 - [ ] CC1101 Sub-GHz driver (SPI, well-documented chip, realistic to do fully from scratch).

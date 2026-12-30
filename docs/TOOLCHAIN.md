@@ -29,10 +29,9 @@ arm-none-eabi-gcc --version
 openocd --version
 ```
 
-## CMSIS register headers
+## Vendored dependencies
 
-Two git submodules, register definitions only — see docs/HARDWARE.md for why and what we
-do/don't take from each:
+Three git submodules — see docs/HARDWARE.md for why and what we do/don't take from each:
 
 ```
 git submodule update --init --recursive
@@ -44,9 +43,18 @@ git submodule update --init --recursive
   `CMSIS/Core/Include/core_cm4.h` and its supporting headers (`cmsis_compiler.h`,
   `cmsis_gcc.h`, `cmsis_version.h`) — the generic Cortex-M4 intrinsics/types that
   `stm32wb55xx.h` itself depends on.
+- `vendor/fatfs` — `STMicroelectronics/stm32-mw-fatfs` (BSD-3-Clause, the same FatFs
+  distribution the official firmware itself uses). Bok OS uses `source/ff.c`/`ff.h`
+  unmodified; `kernel/diskio.c` (our own glue to `kernel/sdcard.c`) and
+  `include/ffconf.h` (our own configuration) are original. `ff_gen_drv.c`'s multi-driver
+  registration wrapper, `ffsystem*.c`, and `ffunicode.c` aren't used — Bok OS has exactly
+  one physical drive and LFN is off (see `include/ffconf.h`'s comments for why), so none
+  of those are needed yet. Compiled under its own, more lenient warning flags
+  (`VENDOR_CFLAGS` in the Makefile) — third-party code is held to its own project's
+  standards, not Bok OS's `-Wall -Wextra -Werror`.
 
-Neither submodule's startup files, linker scripts, or HAL/app-layer source are used — those
-are reimplemented from scratch (`boot/`, `kernel/`).
+None of the three submodules' startup files, linker scripts, or HAL/app-layer source are
+used — those are reimplemented from scratch (`boot/`, `kernel/`).
 
 ## Build
 

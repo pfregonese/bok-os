@@ -4,3 +4,6 @@
 [submodule "vendor/cmsis-core"]
 	path = vendor/cmsis-core
 	url = https://github.com/ARM-software/CMSIS_6.git
+[submodule "vendor/fatfs"]
+	path = vendor/fatfs
+	url = https://github.com/STMicroelectronics/stm32-mw-fatfs.git
