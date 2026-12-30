@@ -12,6 +12,8 @@
  * below is a direct transcription of that grid, not computed indirectly -- e.g. 'B' row 0
  * is "####." -> 11110 -> 0x1E. Cross-check any glyph that looks wrong on screen against
  * its grid comment before suspecting the rendering code.
+ *
+ * '-' added for Milestone 5's RSSI readout (dBm values are virtually always negative).
  */
 
 #include "font.h"
@@ -25,6 +27,8 @@ typedef struct {
 
 static const Glyph GLYPHS[] = {
     {' ', {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+    /* -: .....  .....  .....  #####  .....  .....  ..... */
+    {'-', {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00}},
     /* B: ####.  #...#  #...#  ####.  #...#  #...#  ####. */
     {'B', {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E}},
     /* D: ####.  #...#  #...#  #...#  #...#  #...#  ####. */

@@ -233,6 +233,20 @@ public TI datasheet (SWRS061I), not against the Flipper firmware — only the pi
   of a normal SPI transfer for the CSn/SO handshake above; GPIO IDR reflects the pin's
   real electrical level regardless of whether SPI1 currently owns its alternate
   function, so this works without reconfiguring the pin.
+- **RSSI readout** (`cc1101_set_frequency_433_92mhz()` / `cc1101_enter_rx()` /
+  `cc1101_read_rssi_dbm()`): tunes to 433.92MHz (`FREQ2:FREQ1:FREQ0 = 0x10:0xB0:0x71`,
+  the exact word `round(433.92MHz * 2^16 / 26MHz)` with the Flipper's real CC1101
+  crystal — 26MHz, confirmed from the official firmware's own frequency-correction code,
+  *not* the STM32's unrelated 32MHz HSE), strobes SIDLE then SRX, and reads the RSSI
+  status register — converted to dBm via the datasheet's exact procedure (section 17.3):
+  treat the byte as unsigned 0-255, subtract 256 first if it's ≥128, divide by two, then
+  subtract the RSSI_offset (74dB, confirmed the same value at both 433MHz and 868MHz —
+  Table 31). The .5dB resolution the real formula supports is dropped to a whole number
+  (Bok OS's font has no `.` glyph yet); a `-` glyph was added since virtually every real
+  RSSI reading is negative. This is the first thing Bok OS does that's actually *radio*
+  rather than SPI bus-protocol correctness — confirmed on real hardware by a changing,
+  physically plausible number (not a disconnected-bus constant), not by a fixed test
+  vector, since there's no way to stage a known RF test signal remotely.
 
 ## CMSIS vendoring
 

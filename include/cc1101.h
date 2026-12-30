@@ -34,3 +34,25 @@ uint8_t cc1101_read_status_byte(void);
  * allows addresses 0x30-0x3D to mean "status register" rather than "command strobe".
  * Returns true if PARTNUM read back as the expected fixed value (0x00). */
 bool cc1101_read_part_info(uint8_t *out_partnum, uint8_t *out_version);
+
+/* Tunes FREQ2:FREQ1:FREQ0 to 433.92MHz, a standard ISM-band frequency (confirmed
+ * reachable without touching any modulation/packet-handling register). FREQ word =
+ * round(433.92MHz * 2^16 / f_xosc), f_xosc = 26MHz -- confirmed as the real crystal the
+ * Flipper's CC1101 uses (not the STM32's own 32MHz HSE, a separate clock domain) from
+ * the official firmware's own frequency-correction code. That gives 0x10B071, split as
+ * FREQ2=0x10, FREQ1=0xB0, FREQ0=0x71 -- matching values independently published for the
+ * same frequency/crystal pairing elsewhere, a useful cross-check of the arithmetic. */
+void cc1101_set_frequency_433_92mhz(void);
+
+/* SIDLE then SRX -- enter receive mode. */
+void cc1101_enter_rx(void);
+
+/* Reads the RSSI status register and converts it to dBm using the exact procedure in
+ * CC1101 datasheet section 17.3: treat the byte as unsigned 0-255 (RSSI_dec), then
+ * RSSI_dBm = (RSSI_dec>=128 ? (RSSI_dec-256) : RSSI_dec)/2 - RSSI_offset, with
+ * RSSI_offset=74 (Table 31 -- confirmed the same at both 433MHz and 868MHz, so it
+ * doesn't depend on cc1101_set_frequency_433_92mhz() having been called with any
+ * particular timing relative to this). The .5dB resolution the formula technically
+ * supports is dropped (integer dBm only) -- Bok OS's font has no '.' glyph yet and the
+ * display space for this first slice doesn't need that precision anyway. */
+int cc1101_read_rssi_dbm(void);

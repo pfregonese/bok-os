@@ -89,6 +89,15 @@ static void draw_status_line(const char *text) {
   display_flush();
 }
 
+static void i32_to_str(int32_t v, char *buf) {
+  if (v < 0) {
+    buf[0] = '-';
+    u32_to_str((uint32_t)(-v), buf + 1);
+  } else {
+    u32_to_str((uint32_t)v, buf);
+  }
+}
+
 /* Round-trip test on one block, picked arbitrarily far from block 0 (MBR/boot sector)
  * to reduce the odds of touching anything structurally important on a card that already
  * has a filesystem on it. Reads the block's original content first and restores it
@@ -264,6 +273,40 @@ static void cc1101_self_test(void) {
   draw_status_line(msg);
 }
 
+/* Milestone 5's next slice: tune to 433.92MHz (a standard ISM frequency -- FREQ word
+ * confirmed against the CC1101 datasheet's formula and the Flipper's real 26MHz CC1101
+ * crystal, see docs/HARDWARE.md), enter RX, and read back a real RSSI value in dBm. This
+ * is the first time Bok OS does anything actually *radio* -- SPI chatter alone (the
+ * PARTNUM/VERSION test above) only proves the bus works, not that the receive chain
+ * does. Holding a real 433MHz transmitter (a garage remote, etc.) near the Flipper while
+ * this runs and seeing the number jump noticeably less negative is a real, physical
+ * confirmation signal, not just "a number appeared". */
+static void cc1101_rssi_test(void) {
+  cc1101_set_frequency_433_92mhz();
+  cc1101_enter_rx();
+  delay_ms(10); /* datasheet: "it takes some time... until a valid RSSI value is
+                    present" after entering RX -- not quantified exactly, 10ms is
+                    generous relative to the ~1ms-scale state-transition times in
+                    Table 34, so this isn't a tight race against an undocumented
+                    minimum. */
+
+  int dbm = cc1101_read_rssi_dbm();
+
+  char msg[16];
+  char num[10];
+  int j = 0;
+  const char *prefix = "RSSI ";
+  for (int i = 0; prefix[i]; i++) {
+    msg[j++] = prefix[i];
+  }
+  i32_to_str((int32_t)dbm, num);
+  for (int i = 0; num[i]; i++) {
+    msg[j++] = num[i];
+  }
+  msg[j] = '\0';
+  draw_status_line(msg);
+}
+
 static void task_vibro_pulse(void) {
   for (;;) {
     gpio_set(&VIBRO);
@@ -323,8 +366,11 @@ int main(void) {
   delay_ms(3000);
 
   cc1101_self_test();
+  delay_ms(3000);
+
+  cc1101_rssi_test();
   /* task_screen_counter (below) redraws this same screen row once the scheduler starts --
-   * pause here so the CC1101 test result is actually readable before that happens. */
+   * pause here so the RSSI test result is actually readable before that happens. */
   delay_ms(3000);
 
   task_create(task_vibro_pulse, 512);

@@ -13,8 +13,22 @@
  * (datasheet section 10.2/Table 45). Read bit (0x80) + burst bit (0x40) + base address. */
 #define CC1101_STATUS_PARTNUM 0xF0U /* 0x30 | 0xC0 */
 #define CC1101_STATUS_VERSION 0xF1U /* 0x31 | 0xC0 */
+#define CC1101_STATUS_RSSI 0xF4U    /* 0x34 | 0xC0 -- same base address as SRX below;
+                                       R/W+burst bits (not the address) distinguish
+                                       "status register read" from "command strobe". */
 
 #define CC1101_PARTNUM_EXPECTED 0x00U /* fixed for every CC1101 (datasheet Table 44) */
+
+#define CC1101_STROBE_SIDLE 0x36U
+#define CC1101_STROBE_SRX 0x34U
+
+/* Config registers (0x00-0x2E range), single-byte write form: header = addr (R/W=0,
+ * burst=0). */
+#define CC1101_REG_FREQ2 0x0DU
+#define CC1101_REG_FREQ1 0x0EU
+#define CC1101_REG_FREQ0 0x0FU
+
+#define CC1101_RSSI_OFFSET_DB 74 /* Table 31 -- same value at 433MHz and 868MHz */
 
 static const GpioPin CC1101_CS = {GPIOD, 0};
 static const GpioPin CC1101_GDO0 = {GPIOA, 1};
@@ -47,13 +61,19 @@ void cc1101_init(void) {
                                  before its own transactions once it exists. */
 }
 
-void cc1101_reset(void) {
+static void strobe(uint8_t addr) {
+  uint8_t tx = addr;
   cs_select();
   wait_for_so_low();
-  spi1_write((const uint8_t[]){CC1101_STROBE_SRES}, 1);
+  spi1_write(&tx, 1);
   cs_deselect();
+}
+
+void cc1101_reset(void) {
+  strobe(CC1101_STROBE_SRES);
   cs_select();
-  wait_for_so_low();
+  wait_for_so_low(); /* confirmed: SRES needs this wait a second time too, since it
+                         restarts the crystal same as any other reset (section 19.1.2). */
   cs_deselect();
 }
 
@@ -67,25 +87,27 @@ uint8_t cc1101_read_status_byte(void) {
   return rx;
 }
 
-bool cc1101_read_part_info(uint8_t *out_partnum, uint8_t *out_version) {
-  uint8_t tx[2];
+static uint8_t read_register(uint8_t header) {
+  uint8_t tx[2] = {header, 0xFFU};
   uint8_t rx[2];
-
   cs_select();
   wait_for_so_low();
-  tx[0] = CC1101_STATUS_PARTNUM;
-  tx[1] = 0xFFU;
   spi1_transfer(tx, rx, 2);
   cs_deselect();
-  uint8_t partnum = rx[1];
+  return rx[1];
+}
 
+static void write_register(uint8_t addr, uint8_t value) {
+  uint8_t tx[2] = {addr, value};
   cs_select();
   wait_for_so_low();
-  tx[0] = CC1101_STATUS_VERSION;
-  tx[1] = 0xFFU;
-  spi1_transfer(tx, rx, 2);
+  spi1_write(tx, 2);
   cs_deselect();
-  uint8_t version = rx[1];
+}
+
+bool cc1101_read_part_info(uint8_t *out_partnum, uint8_t *out_version) {
+  uint8_t partnum = read_register(CC1101_STATUS_PARTNUM);
+  uint8_t version = read_register(CC1101_STATUS_VERSION);
 
   if (out_partnum) {
     *out_partnum = partnum;
@@ -94,4 +116,21 @@ bool cc1101_read_part_info(uint8_t *out_partnum, uint8_t *out_version) {
     *out_version = version;
   }
   return partnum == CC1101_PARTNUM_EXPECTED;
+}
+
+void cc1101_set_frequency_433_92mhz(void) {
+  write_register(CC1101_REG_FREQ2, 0x10U);
+  write_register(CC1101_REG_FREQ1, 0xB0U);
+  write_register(CC1101_REG_FREQ0, 0x71U);
+}
+
+void cc1101_enter_rx(void) {
+  strobe(CC1101_STROBE_SIDLE);
+  strobe(CC1101_STROBE_SRX);
+}
+
+int cc1101_read_rssi_dbm(void) {
+  uint8_t rssi_dec = read_register(CC1101_STATUS_RSSI);
+  int half_dbm = (rssi_dec >= 128U) ? ((int)rssi_dec - 256) : (int)rssi_dec;
+  return half_dbm / 2 - CC1101_RSSI_OFFSET_DB;
 }
