@@ -12,7 +12,12 @@ mappings and sanity-checking register use.
 
 ## Status
 
-Pre-bring-up. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the milestone plan and
+Milestones 0-4 (clock/GPIO/SysTick, buttons/UART/display/font, preemptive scheduler,
+SD + FatFs storage) are confirmed on real hardware. Milestone 5 (CC1101 Sub-GHz, IR,
+ST25R3916 NFC) has each driver's first real hardware-confirmed slice in; USB device mode
+hasn't started. Milestone 6 (a real GUI — menu, icons, screen navigation, six live app
+screens, animated boot) is built and awaiting its first real-hardware confirmation. See
+[`docs/ROADMAP.md`](docs/ROADMAP.md) for the full milestone-by-milestone detail and
 [`docs/HARDWARE.md`](docs/HARDWARE.md) for the chip/memory-map notes this project is built
 against.
 
@@ -45,10 +50,13 @@ See [`docs/TOOLCHAIN.md`](docs/TOOLCHAIN.md) for CMSIS vendoring and flashing/de
 
 ```
 boot/       vector table + reset handler + early clock bring-up
-kernel/     scheduler, memory allocator, IPC, core OS
-drivers/    one subdir per peripheral (display, subghz, nfc, sd, ir, usb, gpio)
+kernel/     scheduler, memory allocator, every driver (display, SPI, SD/FatFs, CC1101,
+            IR, NFC), and the GUI (menu widget, screen stack, app screens) -- the
+            original plan split drivers into their own top-level directory, but one
+            flat kernel/ ended up simpler in practice for a project this size
 include/    shared headers
-tools/      OpenOCD configs, flashing/debug helper scripts
+tools/      OpenOCD config for the optional SWD-probe debugging path (docs/TOOLCHAIN.md)
+            -- not needed to build/flash Bok OS at all, that's all done via USB DFU
 docs/       hardware notes, roadmap, toolchain setup
 ```
 
