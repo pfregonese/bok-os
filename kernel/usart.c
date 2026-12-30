@@ -10,8 +10,11 @@ static const GpioPin USART1_TX = {GPIOB, 6};
 static const GpioPin USART1_RX = {GPIOB, 7};
 
 void usart1_init(void) {
-  gpio_init_af(&USART1_TX, USART1_AF);
-  gpio_init_af(&USART1_RX, USART1_AF);
+  /* Both TX and RX use a pull-up, confirmed against the official firmware's own USART1
+   * config (furi_hal_serial.c) -- not just RX, which would've been the more obvious
+   * guess (idle-high UART convention). Matching exactly rather than assuming. */
+  gpio_init_af(&USART1_TX, USART1_AF, GPIO_PULL_UP);
+  gpio_init_af(&USART1_RX, USART1_AF, GPIO_PULL_UP);
 
   RCC->APB2ENR |= RCC_APB2ENR_USART1EN;
 

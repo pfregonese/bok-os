@@ -149,12 +149,35 @@ boundary as the pin map and display bring-up elsewhere in this project):
   ancient pre-2006 cards are a documented gap (`SD_ERR_CMD8_REJECTED`), not silently
   mishandled.
 
-A real bug caught while building this, not specific to SD: `spi2_write()` never read back
-the RX side of a full-duplex SPI transfer. Every byte shifted out also shifts one in —
-never draining it risks the RX FIFO overrunning (`OVR`). Apparently harmless for the
-display (which never reads anything back, and OVR doesn't affect what's already gone out
-on MOSI), but still wrong; fixed by routing all SPI traffic through one `spi2_transfer()`
-that always drains RX, even when the caller only cares about what it sent.
+Two real bugs caught while building this:
+
+- `spi2_write()` never read back the RX side of a full-duplex SPI transfer. Every byte
+  shifted out also shifts one in — never draining it risks the RX FIFO overrunning
+  (`OVR`). Apparently harmless for the display (which never reads anything back, and OVR
+  doesn't affect what's already gone out on MOSI), but still wrong; fixed by routing all
+  SPI traffic through one `spi2_transfer()` that always drains RX, even when the caller
+  only cares about what it sent.
+- `gpio_init_af()` always configured AF pins with no pull resistor, including MISO — but
+  MISO floats whenever no slave is actively driving it (between a command's bytes and a
+  card's response, or any time nothing's selected), and a floating input reads
+  electrical noise. Confirmed from the official firmware's own SD bus setup
+  (`furi_hal_sd.c`'s `sd_spi_bus_rise_up()` uses `GpioPullUp` on MISO, not no-pull) and
+  from its USART1 config too (`furi_hal_serial.c` — both TX *and* RX use `GpioPullUp`,
+  not just RX as the more obvious guess would've been). This is almost certainly what
+  several genuinely intermittent, run-to-run-inconsistent SD/FatFs failures actually
+  were — a floating-input noise problem looks exactly like non-deterministic flakiness,
+  not like a deterministic logic bug, which is what made it hard to pin down from the
+  symptom alone. `gpio_init_af()` now takes an explicit pull argument instead of forcing
+  none, same as `gpio_init_input()` already did.
+
+Also hardened while fixing the above: the display and SD card share this bus at different
+clock speeds, and neither driver was re-asserting its own required speed before each of
+its own transactions — each just trusted that whatever the previous user left the bus at
+was still correct. `display_init()`/`display_flush()`/`display_set_contrast()` and
+`sd_read_block()`/`sd_write_block()` all now explicitly set their own speed first. Not
+load-bearing for today's strictly sequential tests (where `sd_init()` always happens to
+run again immediately before any raw block access), but necessary once real app code
+interleaves display updates with file I/O instead of doing one then the other.
 
 ## CMSIS vendoring
 

@@ -9,9 +9,15 @@ static const GpioPin SPI2_MISO = {GPIOC, 2};
 static const GpioPin SPI2_MOSI = {GPIOB, 15};
 
 void spi2_init(void) {
-  gpio_init_af(&SPI2_SCK, SPI2_AF);
-  gpio_init_af(&SPI2_MISO, SPI2_AF);
-  gpio_init_af(&SPI2_MOSI, SPI2_AF);
+  gpio_init_af(&SPI2_SCK, SPI2_AF, GPIO_PULL_NONE);
+  /* MISO: pull-up, not none -- floats whenever no slave is actively driving it (e.g.
+   * between a command's bytes and a card's response, or any time nothing's selected).
+   * Confirmed from the official firmware's own SD bus setup (GpioPullUp on MISO in
+   * furi_hal_sd.c's sd_spi_bus_rise_up()); missing this reads as electrical noise on
+   * that gap, which looks exactly like intermittent, non-deterministic SD failures
+   * rather than a logic bug -- and is likely exactly what several of those were. */
+  gpio_init_af(&SPI2_MISO, SPI2_AF, GPIO_PULL_UP);
+  gpio_init_af(&SPI2_MOSI, SPI2_AF, GPIO_PULL_NONE);
 
   RCC->APB1ENR1 |= RCC_APB1ENR1_SPI2EN;
 

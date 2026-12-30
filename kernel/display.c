@@ -92,6 +92,12 @@ void display_init(void) {
   gpio_set(&DISPLAY_RST);
   delay_ms(1);
 
+  /* This bus is shared with the SD card, which runs at a different speed (2MHz during
+   * its own init, 16MHz after -- see kernel/sdcard.c) and leaves the bus set to whichever
+   * it used last. Asserting our own speed explicitly here, rather than trusting whatever
+   * the previous user left behind, is what actually makes that sharing safe. */
+  spi2_set_baud_div(SPI2_BR_DIV16);
+
   cs_select();
   send_cmd(CMD_RESET);
   send_cmd(CMD_BIAS_SELECT);                    /* 1/9 bias */
@@ -138,12 +144,14 @@ void display_fill_rect(int x, int y, int w, int h, bool on) {
 }
 
 void display_set_contrast(uint8_t level) {
+  spi2_set_baud_div(SPI2_BR_DIV16); /* see display_init()'s comment -- shared bus */
   cs_select();
   send_cmd_arg(CMD_SET_EV, (uint8_t)(level & 0x3FU));
   cs_deselect();
 }
 
 void display_flush(void) {
+  spi2_set_baud_div(SPI2_BR_DIV16); /* see display_init()'s comment -- shared bus */
   for (int page = 0; page < PAGE_COUNT; page++) {
     cs_select();
     send_cmd((uint8_t)(CMD_SET_PAGE | page));

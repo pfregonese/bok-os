@@ -37,7 +37,7 @@ void gpio_init_input(const GpioPin *gpio, GpioPull pull) {
   gpio->port->PUPDR = (gpio->port->PUPDR & ~(0x3UL << (pin * 2))) | ((uint32_t)pull << (pin * 2));
 }
 
-void gpio_init_af(const GpioPin *gpio, uint32_t af) {
+void gpio_init_af(const GpioPin *gpio, uint32_t af, GpioPull pull) {
   RCC->AHB2ENR |= ahb2enr_bit_for_port(gpio->port);
 
   uint32_t pin = gpio->pin;
@@ -46,7 +46,8 @@ void gpio_init_af(const GpioPin *gpio, uint32_t af) {
   gpio->port->MODER = (gpio->port->MODER & ~(0x3UL << (pin * 2))) | (0x2UL << (pin * 2));
 
   gpio->port->OTYPER &= ~(0x1UL << pin);
-  gpio->port->PUPDR &= ~(0x3UL << (pin * 2));
+  gpio->port->PUPDR =
+      (gpio->port->PUPDR & ~(0x3UL << (pin * 2))) | ((uint32_t)pull << (pin * 2));
 
   /* AFR[0] = AFRL (pins 0-7), AFR[1] = AFRH (pins 8-15); 4 bits per pin either way. */
   uint32_t afr_index = pin >> 3;

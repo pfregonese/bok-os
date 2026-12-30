@@ -184,6 +184,13 @@ static SdStatus sd_wait_token(uint8_t expect, uint32_t timeout_ms) {
 }
 
 SdStatus sd_read_block(uint32_t lba, uint8_t *buf) {
+  /* The bus is shared with the display, which runs at its own fixed speed and leaves
+   * the bus set to it (kernel/display.c). Asserting our own speed here rather than
+   * trusting sd_init() having set it last is what makes that sharing safe once a real
+   * app interleaves display updates with file I/O, not just in today's tests where
+   * sd_init() always happens to run immediately beforehand. */
+  spi2_set_baud_div(SPI2_BR_DIV4);
+
   uint32_t addr = sd_high_capacity ? lba : lba * SD_BLOCK_SIZE;
 
   SdResponse r = sd_cmd(17, addr, 0xFF, 0); /* READ_SINGLE_BLOCK */
@@ -203,6 +210,8 @@ SdStatus sd_read_block(uint32_t lba, uint8_t *buf) {
 }
 
 SdStatus sd_write_block(uint32_t lba, const uint8_t *buf) {
+  spi2_set_baud_div(SPI2_BR_DIV4); /* see sd_read_block()'s comment -- shared bus */
+
   uint32_t addr = sd_high_capacity ? lba : lba * SD_BLOCK_SIZE;
 
   SdResponse r = sd_cmd(24, addr, 0xFF, 0); /* WRITE_BLOCK */

@@ -25,9 +25,14 @@ void gpio_init_input(const GpioPin *gpio, GpioPull pull);
 
 /* Enables the port's AHB2 clock and configures the pin for a peripheral's alternate
  * function (e.g. AF7 for USART1 on PB6/PB7 -- see docs/HARDWARE.md for confirmed AF
- * numbers per peripheral). Push-pull, no pull, matching what every AF peripheral on this
- * board expects. */
-void gpio_init_af(const GpioPin *gpio, uint32_t af);
+ * numbers per peripheral). Push-pull; pull resistor is the caller's choice -- lines a
+ * slave actively drives (SPI SCK/MOSI, USART TX) want none, but a line that floats
+ * whenever nothing's driving it (SPI MISO when no device is selected, USART RX when the
+ * remote end is idle) wants a pull-up, confirmed from the official firmware's own SD
+ * bus setup (GpioPullUp on MISO in furi_hal_sd.c's sd_spi_bus_rise_up()) -- a floating
+ * input reads electrical noise, which would explain exactly the kind of intermittent,
+ * run-to-run-inconsistent failure a deterministic logic bug wouldn't produce. */
+void gpio_init_af(const GpioPin *gpio, uint32_t af, GpioPull pull);
 
 void gpio_set(const GpioPin *gpio);
 void gpio_clear(const GpioPin *gpio);
