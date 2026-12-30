@@ -137,6 +137,12 @@ void display_fill_rect(int x, int y, int w, int h, bool on) {
   }
 }
 
+void display_set_contrast(uint8_t level) {
+  cs_select();
+  send_cmd_arg(CMD_SET_EV, (uint8_t)(level & 0x3FU));
+  cs_deselect();
+}
+
 void display_flush(void) {
   for (int page = 0; page < PAGE_COUNT; page++) {
     cs_select();

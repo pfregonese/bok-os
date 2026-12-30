@@ -62,6 +62,19 @@ int main(void) {
 
   draw_test_pattern();
 
+  /* TEMPORARY diagnostic, not permanent behavior: the screen came back blank with the
+   * fixed contrast guess in display_init(). Before assuming a communication bug, rule out
+   * the simpler explanation first -- contrast is glass-calibrated per physical unit, and
+   * our guess may just be far enough off for this unit to look blank despite everything
+   * else working. Sweeps the full 0-63 range, ~300ms per step (~19s total): if the test
+   * pattern becomes visible at any point, note the value and this comes back out in favor
+   * of a hardcoded fix to CONTRAST_DEFAULT in kernel/display.c. If nothing ever appears,
+   * the bug is elsewhere (wiring/AF/timing), not contrast. */
+  for (int ev = 0; ev <= 63; ev++) {
+    display_set_contrast((uint8_t)ev);
+    delay_ms(300);
+  }
+
   /* Unambiguous one-shot SysTick/clock check: see file comment above. */
   gpio_set(&VIBRO);
   delay_ms(2000);
