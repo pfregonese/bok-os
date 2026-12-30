@@ -1,6 +1,6 @@
 # Bok OS
 
-![Bok OS](docs/images/hero.webp)
+![Bok OS](docs/images/hero.jpg)
 
 A from-scratch, bare-metal operating system for the [Flipper Zero](https://flipperzero.one)
 (STM32WB55RG). No FreeRTOS, no vendored HAL app logic — own boot code, own scheduler, own
