@@ -47,7 +47,7 @@ LDFLAGS := $(CPU_FLAGS) -T boot/linker.ld -nostdlib -Wl,--gc-sections \
 # LDFLAGS (which precedes $(OBJS) in the link command).
 LDLIBS := -lgcc
 
-SRCS_C := kernel/main.c kernel/clock.c kernel/gpio.c kernel/systick.c kernel/buttons.c kernel/usart.c kernel/spi.c kernel/spi1.c kernel/display.c kernel/font.c kernel/heap.c kernel/task.c kernel/sdcard.c kernel/diskio.c kernel/libc_shim.c kernel/cc1101.c
+SRCS_C := kernel/main.c kernel/clock.c kernel/gpio.c kernel/systick.c kernel/buttons.c kernel/usart.c kernel/spi.c kernel/spi1.c kernel/display.c kernel/font.c kernel/heap.c kernel/task.c kernel/sdcard.c kernel/diskio.c kernel/libc_shim.c kernel/cc1101.c kernel/ir.c
 VENDOR_SRCS_C := vendor/fatfs/source/ff.c vendor/fatfs/source/ffunicode.c
 SRCS_S := boot/startup_stm32wb55.s
 

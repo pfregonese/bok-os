@@ -161,7 +161,15 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       Remaining for this driver: packet-format register configuration (modulation,
       sync word, packet handling), TX/RX via the FIFOs, and wiring GDO0 (PA1) as a real
       interrupt rather than an unused input.
-- [ ] IR TX (timer PWM) and RX (input capture).
+- [ ] IR TX (timer PWM) and RX (input capture). First slice written: new
+      `kernel/ir.c`/`include/ir.h` — fixed 38kHz/33%-duty carrier on TIM1 CH3N (PB9,
+      confirmed against the real STM32WB55 AF table and the official firmware's pin
+      facts), gated by `BDTR.MOE`; IR RX (PA0) polled as a plain GPIO, counting toggle
+      edges over a short window rather than pass/fail. Builds clean; **not yet
+      confirmed on real hardware** — awaiting a flash + full power cycle + (ideally) a
+      phone camera check on the LED and a real remote held nearby for the RX count.
+      One documented uncertainty worth flagging if nothing shows up on camera: the
+      TIM1 complementary-channel polarity bit (`CC3NP`) — see docs/HARDWARE.md.
 - [ ] ST25R3916 NFC driver (SPI) + a minimal ISO14443-A read path. This is the hardest driver
       in the list — budget real time for it.
 - [ ] USB device mode (CDC-ACM for a serial console over USB is the realistic first target;

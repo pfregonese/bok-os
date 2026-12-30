@@ -248,6 +248,44 @@ public TI datasheet (SWRS061I), not against the Flipper firmware — only the pi
   physically plausible number (not a disconnected-bus constant), not by a fixed test
   vector, since there's no way to stage a known RF test signal remotely.
 
+## IR TX/RX (Milestone 5) — pins from reference firmware, timer semantics from RM0434
+
+- **Pins**: TX=PB9, RX=PA0 -- confirmed from the official firmware's own
+  `furi_hal_resources.h`. Both are distinct from every pin used by any earlier
+  milestone (no conflicts to check for).
+- **TX timer**: PB9's alternate-function table on the real STM32WB55 datasheet lists
+  `TIM1_CH3N` at AF1 -- not a plain `TIM1_CH3`. This matters: PB9 is wired to TIM1's
+  *complementary* channel 3 output, an advanced-control-timer (TIM1/TIM8-class) feature
+  that plain general-purpose timers don't have. Two consequences that are easy to miss
+  and specific to this timer class: (1) `BDTR.MOE` ("main output enable") must be set or
+  *no* TIM1 output reaches its pin at all, regardless of any other register being
+  correctly configured -- a classic advanced-timer gotcha; Bok OS uses this bit directly
+  as the TX on/off switch (`ir_tx_set_enabled()`), since it's designed for exactly this.
+  (2) The complementary channel's active sense isn't simply "the same as the main
+  channel" -- RM0434: `CCxNP=0` means `OCxN=OCxRef` directly, but the dead-time generator
+  independently computes OCxN as an inversion of OCxRef whenever only the complementary
+  output (not the main one) is enabled, which is Bok OS's case (CH3 main is unrouted on
+  this board). Setting `CC3NP=1` puts CH3N back in phase with the straightforward
+  "high while CNT<CCR" intuition. **This specific interaction is the one fact in this
+  driver sourced from general advanced-timer architecture (RM0434) rather than a
+  Flipper-specific reference** -- if the IR LED doesn't visibly glow under a phone
+  camera (a real, standard way to check any IR LED -- most phone sensors see near-IR as
+  a faint white/purple glow even though the human eye can't), flipping `CC3NP` is the
+  first thing to try.
+- **Carrier**: fixed 38kHz/33% duty, APB2 (64MHz, PSC=0) with ARR=1683 -> actual
+  38,004.75Hz, ~0.01% off nominal -- well inside any real IR receiver's demodulator
+  bandpass. This is deliberately just the carrier, not yet the burst/space mark-timing a
+  real IR remote protocol needs (that's DMA-driven in the official firmware -- a
+  meaningfully bigger lift, left for a later slice).
+- **RX**: PA0 polled as a plain GPIO input (pull-up -- a defensive choice given no
+  confirmed source for the real receiver's idle level, not an asserted hardware fact,
+  same category of caution as the MISO pull-up finding in Milestone 4), not yet
+  input-capture-timer-driven -- same "polling first" precedent Milestone 2's buttons
+  already set for this project. The self-test counts toggle edges over a short window
+  rather than doing a pass/fail check, so a real remote held nearby and pressed produces
+  a visibly different (larger) number than ambient idle, without needing to actually
+  decode a protocol yet.
+
 ## CMSIS vendoring
 
 Bok OS writes its own startup code and drivers, but re-deriving every peripheral register

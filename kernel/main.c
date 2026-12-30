@@ -31,6 +31,7 @@
 #include "font.h"
 #include "gpio.h"
 #include "heap.h"
+#include "ir.h"
 #include "sdcard.h"
 #include "systick.h"
 #include "task.h"
@@ -307,6 +308,46 @@ static void cc1101_rssi_test(void) {
   draw_status_line(msg);
 }
 
+/* Milestone 5's IR slice: light the real 38kHz carrier for a few seconds (confirmable
+ * with a phone camera -- most phone camera sensors, unlike the human eye, pick up near-
+ * IR as a faint white/purple glow, the same trick people use to check a TV remote), then
+ * spend a short window counting how many times the receiver's demodulated output toggles
+ * -- idle ambient IR should show a small/zero count; holding a real remote nearby and
+ * pressing a button should make it jump noticeably, the same "a real changing number, not
+ * a fixed pass/fail" discipline the RSSI test above uses. */
+static void ir_self_test(void) {
+  ir_init();
+
+  ir_tx_set_enabled(true);
+  delay_ms(3000);
+  ir_tx_set_enabled(false);
+
+  bool last = ir_rx_read();
+  uint32_t edges = 0;
+  uint32_t start = systick_millis();
+  while (systick_millis() - start < 2000) {
+    bool cur = ir_rx_read();
+    if (cur != last) {
+      edges++;
+      last = cur;
+    }
+  }
+
+  char msg[16];
+  char num[10];
+  int j = 0;
+  const char *prefix = "IR EDGES ";
+  for (int i = 0; prefix[i]; i++) {
+    msg[j++] = prefix[i];
+  }
+  u32_to_str(edges, num);
+  for (int i = 0; num[i]; i++) {
+    msg[j++] = num[i];
+  }
+  msg[j] = '\0';
+  draw_status_line(msg);
+}
+
 static void task_vibro_pulse(void) {
   for (;;) {
     gpio_set(&VIBRO);
@@ -369,8 +410,11 @@ int main(void) {
   delay_ms(3000);
 
   cc1101_rssi_test();
+  delay_ms(3000);
+
+  ir_self_test();
   /* task_screen_counter (below) redraws this same screen row once the scheduler starts --
-   * pause here so the RSSI test result is actually readable before that happens. */
+   * pause here so the IR test result is actually readable before that happens. */
   delay_ms(3000);
 
   task_create(task_vibro_pulse, 512);
