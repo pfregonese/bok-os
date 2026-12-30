@@ -257,6 +257,18 @@ you actually navigate and use.
       scrollable listing (up to 16 entries) built on the same `Menu`/`menu_move()`/
       `menu_draw()` widget the main menu uses — Up/Down browse a real card's root
       directory properly now, not a silent truncation.
+- [x] **New verification technique**: a small host-side simulator (x86, not ARM —
+      kept outside the repo, in scratch space, since it's a development aid, not part
+      of Bok OS itself) compiles the *actual* `kernel/font.c`/`kernel/icons.c`/
+      `kernel/gui.c` source against a mock `display.h` backend that dumps the 128x64
+      framebuffer to an image instead of real SPI, letting the menu/icons/layout
+      actually be looked at before a flash + power cycle, not just reasoned about from
+      code. Caught two real bugs this way on the first render: the selected row fused
+      visually with the title bar when index 0 was selected (no seam between two
+      solid-black bars) — fixed with a 1px gap between them; and the Files browser
+      showed a folder icon next to every individual file — fixed with a distinct
+      file-entry icon (`ICON_FILE_ENTRY`). Both fixed and re-rendered to confirm before
+      being flashed to real hardware at all.
 - [ ] Still ahead: a battery/clock status element in menu screens (no RTC or
       battery-ADC driver exists yet to back it with real data — not faked in the
       meantime), and actually opening/viewing a file from the Files browser (OK is
