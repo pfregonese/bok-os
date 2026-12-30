@@ -45,17 +45,22 @@ pin-mapping reference — see README.md for what that boundary means)
 | CC1101 (Sub-GHz) CS | PD0 | `furi_hal_resources.h` |
 | NFC (ST25R3916) CS | PE4 | `furi_hal_resources.h` |
 | SD card CS | PC12 | `furi_hal_resources.h` |
-| SPI "bus R" (radio) SCK/MISO/MOSI | PA5 / PB4 / PB5 | on **SPI1** (`furi_hal_spi_config.c`) |
-| SPI "bus D" (display/NFC/SD) SCK/MISO/MOSI | PD1 / PC2 / PB15 | on **SPI2** (`furi_hal_spi_config.c`) |
+| SPI "bus R" (radio) SCK/MISO/MOSI | PA5 / PB4 / PB5 | on **SPI1**, **AF5** (`furi_hal_spi_config.c`) |
+| SPI "bus D" (display/NFC/SD) SCK/MISO/MOSI | PD1 / PC2 / PB15 | on **SPI2**, **AF5** (`furi_hal_spi_config.c`) |
+| Debug UART TX/RX | PB6 / PB7 | **USART1**, **AF7** (`furi_hal_resources.h`, `furi_hal_serial.c`) |
+| LPUART1 (lower-power alt., unused by Bok OS v1) | — | **AF8** (`furi_hal_serial.c`) |
 | IR RX / TX | PA0 / PB9 | `furi_hal_resources.h` |
-| Vibro motor | PA8 | `furi_hal_resources.h` |
+| Vibro motor | PA8 | `furi_hal_resources.h` — this is what `kernel/main.c`'s Milestone 1 blinky toggles |
 | Button Up/Down/Left/Right/OK/Back | PB10 / PC6 / PB11 / PB12 / PH3 / PC13 | `furi_hal_resources.h` |
 
 All of the above were read directly out of the official firmware's source (not inferred, not
-typed from memory) — specifically `targets/f7/furi_hal/furi_hal_resources.h` and
-`furi_hal_spi_config.c` in `flipperdevices/flipperzero-firmware`. That's exactly the kind of
-reference use the README's "not a reskinned fork" boundary allows: pin mappings are a fact
-about the board, not driver logic.
+typed from memory) — specifically `targets/f7/furi_hal/furi_hal_resources.h`,
+`furi_hal_spi_config.c`, and `furi_hal_serial.c` in `flipperdevices/flipperzero-firmware`.
+That's exactly the kind of reference use the README's "not a reskinned fork" boundary
+allows: pin mappings and AF numbers are a fact about the board, not driver logic. The
+notification LED and display backlight are driven through an LP5562 I2C LED driver chip,
+not a plain GPIO — more involved than Milestone 1 needs, deferred to whenever Bok OS gets
+an I2C driver.
 
 ## CMSIS vendoring
 

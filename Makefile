@@ -25,7 +25,7 @@ ASFLAGS := $(CPU_FLAGS)
 LDFLAGS := $(CPU_FLAGS) -T boot/linker.ld -nostdlib -Wl,--gc-sections \
            -Wl,-Map=$(BUILD_DIR)/$(TARGET).map
 
-SRCS_C := kernel/main.c kernel/clock.c
+SRCS_C := kernel/main.c kernel/clock.c kernel/gpio.c kernel/systick.c
 SRCS_S := boot/startup_stm32wb55.s
 
 OBJS := $(addprefix $(BUILD_DIR)/,$(SRCS_C:.c=.o)) $(addprefix $(BUILD_DIR)/,$(SRCS_S:.s=.o))
