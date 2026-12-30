@@ -141,16 +141,19 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       worth being honest that it didn't turn out to be *the* fix for this specific result.
 
 ## Milestone 5 — The actual Flipper features
-- [ ] CC1101 Sub-GHz driver (SPI, well-documented chip, realistic to do fully from
-      scratch). First slice written: new `kernel/spi1.c`/`include/spi1.h` driver for
-      SPI1 ("bus R", shared with NFC), plus `kernel/cc1101.c`/`include/cc1101.h` —
-      reset (SRES, with the datasheet's required CSn/SO handshake) and a PARTNUM/VERSION
-      status-register read, confirmed against the chip's own public datasheet
-      (TI SWRS061I) rather than guessed — see docs/HARDWARE.md's dedicated section.
-      Builds clean; **not yet confirmed on real hardware** — awaiting a flash + full
-      power cycle. This is deliberately just the "is anything real on the other end of
-      the wire" step, same role `sd_self_test()` played at the start of Milestone 4 —
-      actual TX/RX, register config, and GDO0 interrupt wiring come after this confirms.
+- [x] CC1101 Sub-GHz: first slice confirmed on real hardware (2026-12-30). New
+      `kernel/spi1.c`/`include/spi1.h` driver for SPI1 ("bus R", shared with NFC), plus
+      `kernel/cc1101.c`/`include/cc1101.h` — reset (SRES, with the datasheet's required
+      CSn/SO handshake) and a PARTNUM/VERSION status-register read, confirmed against
+      the chip's own public datasheet (TI SWRS061I) rather than guessed — see
+      docs/HARDWARE.md's dedicated section. **Confirmed on real hardware, repeatable
+      across two separate full power cycles**: screen reads "CC1101 V20" — 20 decimal is
+      0x14, a real, commonly-seen CC1101 die revision, not 0xFF (the SPI idle filler
+      byte a disconnected/non-responding bus would read back instead). SD and FatFs
+      self-tests both still pass alongside it — no regression from Milestone 4.
+      Remaining for this driver: register configuration (frequency/modulation/packet
+      format), TX/RX via the FIFOs, and wiring GDO0 (PA1) as a real interrupt rather
+      than an unused input — this slice only proves the chip is alive and talking.
 - [ ] IR TX (timer PWM) and RX (input capture).
 - [ ] ST25R3916 NFC driver (SPI) + a minimal ISO14443-A read path. This is the hardest driver
       in the list — budget real time for it.

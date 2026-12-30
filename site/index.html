@@ -398,7 +398,7 @@
     <div class="badges" id="badges">
       <span class="badge"><b>target</b> STM32WB55RG · Cortex-M4</span>
       <span class="badge"><b>repo</b> <a href="https://github.com/pfregonese/bok-os" style="color:inherit">github.com/pfregonese/bok-os</a></span>
-      <span class="badge"><b>milestone</b> 4 of 5 · SD + FatFs confirmed on real hardware</span>
+      <span class="badge"><b>milestone</b> 5 of 5 · CC1101 Sub-GHz first slice confirmed on real hardware</span>
     </div>
   </div>
 
@@ -594,7 +594,7 @@
       { status: "done", title: "Milestone 2 — Can see, can talk", body: "UART, buttons, and the ST7567 display driver all confirmed on real hardware -- the border/corner-squares test pattern is visible on the physical screen. Still missing: a character font (deliberately deferred to its own pass)." },
       { status: "done", title: "Milestone 3 — Kernel core", body: "Heap, cooperative yield(), and a real PendSV preemptive context switch -- hand-rolled Cortex-M4 exception-level assembly -- all confirmed on real hardware on the first flash. Two tasks genuinely run concurrently: a vibro pulse and a live screen counter that never yields, proving preemption actually works." },
       { status: "done", title: "Milestone 4 — Storage", body: "SD-over-SPI driver and FatFs (exFAT-capable) both confirmed on a real card, including a real debugging arc: a floating MISO/USART pull-up fix, then the actual culprit (a real card formatted exFAT, not FAT32), then the libgcc link-order fix that came with enabling it." },
-      { status: "pending", title: "Milestone 5 — The actual Flipper features", body: "CC1101 Sub-GHz, IR TX/RX, ST25R3916 NFC + minimal ISO14443-A, USB CDC-ACM console." },
+      { status: "pending", title: "Milestone 5 — The actual Flipper features", body: "In progress. CC1101 Sub-GHz's first slice -- a new SPI1 ('bus R') driver, chip reset, and a PARTNUM/VERSION status-register read confirmed against the real public datasheet -- is confirmed on real hardware: the chip reads back a genuine die revision (V20 / 0x14), not SPI idle noise. Register config, TX/RX, IR, NFC, and USB console still ahead." },
     ];
 
     var host = document.getElementById("milestones");
