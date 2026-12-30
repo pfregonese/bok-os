@@ -21,6 +21,11 @@ const Icon ICON_NFC = {0x78, 0x84, 0xAA, 0x84, 0xAA, 0x84, 0x78, 0x00};
  */
 const Icon ICON_FILES = {0x00, 0x70, 0xFE, 0x81, 0x81, 0x81, 0xFF, 0x00};
 
+/* A single file -- a page with a folded top-right corner
+ * .#####..  .#...##.  .#....#.  .#....#.  .#....#.  .#....#.  .######.  ........
+ */
+const Icon ICON_FILE_ENTRY = {0x7C, 0x46, 0x42, 0x42, 0x42, 0x42, 0x7E, 0x00};
+
 /* ABOUT: a bold question mark
  * ..####..  .#...##.  .....##.  ....##..  ...##...  ...##...  ........  ...##...
  */

@@ -16,6 +16,10 @@ extern const Icon ICON_SUBGHZ;
 extern const Icon ICON_IR;
 extern const Icon ICON_NFC;
 extern const Icon ICON_FILES;
+extern const Icon ICON_FILE_ENTRY; /* a single file in a listing -- distinct from
+                                       ICON_FILES (the folder, used for the Files app's
+                                       own menu row), so a file listing doesn't show a
+                                       folder icon next to every individual file */
 extern const Icon ICON_ABOUT;
 extern const Icon ICON_SETTINGS;
 

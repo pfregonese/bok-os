@@ -5,7 +5,12 @@
 #define TITLE_BAR_H 12
 #define ROW_H 17
 #define VISIBLE_ROWS 3
-#define LIST_Y TITLE_BAR_H
+/* +1, not flush against the title bar -- without this gap, selecting the very first
+ * row (a real, easy-to-hit case) fills solid black immediately below an already-solid-
+ * black title bar with no visible seam between them, reading as one oversized header
+ * rather than "title bar + a highlighted row" (caught by rendering real screens through
+ * a host-side simulator, see scratchpad notes -- not something spotted from code alone). */
+#define LIST_Y (TITLE_BAR_H + 1)
 
 void menu_init(Menu *menu, const char *title, const MenuItem *items, int count) {
   menu->title = title;

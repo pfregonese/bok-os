@@ -289,7 +289,7 @@ static void files_on_enter(void) {
     }
     file_names[file_count][i] = '\0';
     file_items[file_count].label = file_names[file_count];
-    file_items[file_count].icon = &ICON_FILES;
+    file_items[file_count].icon = &ICON_FILE_ENTRY;
     file_count++;
   }
   f_closedir(&dir);
