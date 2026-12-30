@@ -176,7 +176,7 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       test window, also not done yet) — the one documented uncertainty worth checking
       first if the LED doesn't visibly glow is the TIM1 complementary-channel polarity
       bit (`CC3NP`) — see docs/HARDWARE.md.
-- [ ] ST25R3916 NFC driver (SPI) + a minimal ISO14443-A read path. This is the hardest driver
+- [x] ST25R3916 NFC driver (SPI) first slice. This is the hardest driver
       in the list — budget real time for it. First slice written: new
       `kernel/nfc.c`/`include/nfc.h` — "Set default" reset + an IC_IDENTITY register
       read, confirmed against the chip's own real datasheet (ST DS12484), same role as
@@ -186,8 +186,13 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       (`preset_2edge_low_8m`) without the real chip datasheet in hand. DS12484 states
       its SPI requirement directly ("clock polarity of 0, a clock phase of 1") — mode 1,
       not mode 2. Fixed in `include/spi1.h`/`kernel/spi1.c` before writing any NFC code
-      that would have depended on the wrong mode. Builds clean; **not yet confirmed on
-      real hardware** — awaiting a flash + full power cycle.
+      that would have depended on the wrong mode.
+      **Confirmed on real hardware (2026-12-30)**: screen reads "NFC ID 42" — 42
+      decimal is 0x2A, the *exact* documented default IC_IDENTITY value for a real
+      ST25R3916 revision 3.1 chip (DS12484 Table 117), not just a family-code match.
+      First-flash success, no debugging needed. Remaining for this driver: field
+      detection/anticollision and an actual ISO14443-A select/read sequence — this
+      slice only proves the chip is alive and talking.
 - [ ] USB device mode (CDC-ACM for a serial console over USB is the realistic first target;
       DFU-style custom bootloader is a later, separate project).
 
