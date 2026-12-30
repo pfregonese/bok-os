@@ -124,14 +124,21 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       itself uses — `STMicroelectronics/stm32-mw-fatfs`) rather than hand-rolling FAT —
       reserved from-scratch effort for the kernel/drivers, not re-deriving a 30-year-old
       spec. `kernel/diskio.c` (glue to `kernel/sdcard.c`) and `include/ffconf.h`
-      (configuration: LFN/exFAT off for now, 512-byte fixed sectors, no RTC) are
-      original; `ff.c`/`ff.h` are unmodified. Also needed five `<string.h>` functions
+      (configuration: 512-byte fixed sectors, no RTC) are original; `ff.c`/`ff.h` are
+      unmodified. Also needed five `<string.h>` functions
       (`memcpy`/`memset`/`memcmp`/`strlen`/`strchr`) that a freestanding `-nostdlib` build
       doesn't get for free — written in `kernel/libc_shim.c` rather than pulling in a real
       C library for five functions. Self-test added to `kernel/main.c`: mount the card's
       existing filesystem (not formatting it), write a small file, read it back, compare.
-      **Not yet confirmed on real hardware** — needs flashing against an actual card with
-      a FAT filesystem already on it.
+      **Confirmed on real hardware (2026-12-30)**, after one real finding: a real card
+      came back `FR_NO_FILESYSTEM` (13) — turned out to be exFAT-formatted, which wasn't
+      enabled yet (`FF_FS_EXFAT`/`FF_USE_LFN` were both off). Fixed by enabling both and
+      vendoring `ffunicode.c` (which LFN needs) — see docs/HARDWARE.md for the `-lgcc`
+      linking wrinkle that came with it (exFAT's 64-bit divide needs a `libgcc` routine
+      `-nostdlib` excludes by default, same as it excludes `libc`). The earlier MISO/
+      USART pull-up fix (confirmed against the official firmware, see docs/HARDWARE.md)
+      was real and worth keeping, but turned out to be a separate finding from this one —
+      worth being honest that it didn't turn out to be *the* fix for this specific result.
 
 ## Milestone 5 — The actual Flipper features
 - [ ] CC1101 Sub-GHz driver (SPI, well-documented chip, realistic to do fully from scratch).

@@ -34,8 +34,21 @@ ASFLAGS := $(CPU_FLAGS)
 LDFLAGS := $(CPU_FLAGS) -T boot/linker.ld -nostdlib -Wl,--gc-sections \
            -Wl,-Map=$(BUILD_DIR)/$(TARGET).map
 
+# -nostdlib excludes libc (newlib) -- never wanted that. -lgcc brings back libgcc
+# specifically: compiler support routines (64-bit division, etc.) for operations the
+# Cortex-M4 has no native instruction for, appropriate for any freestanding target, not
+# part of "the C library" in the sense -nostdlib is actually trying to avoid. First
+# needed once FatFs's exFAT support (include/ffconf.h) pulled in a 64-bit divide
+# (FR_NO_FILESYSTEM on a real card turned out to mean "it's exFAT, which wasn't
+# supported yet" -- see docs/HARDWARE.md). Kept as a separate variable, used AFTER the
+# object files in the link rule below -- ld only pulls symbols a library hasn't seen a
+# reference to yet, so -lgcc ahead of the objects that actually need it is a silent
+# no-op, not an error, which is what happened the first time this was just folded into
+# LDFLAGS (which precedes $(OBJS) in the link command).
+LDLIBS := -lgcc
+
 SRCS_C := kernel/main.c kernel/clock.c kernel/gpio.c kernel/systick.c kernel/buttons.c kernel/usart.c kernel/spi.c kernel/display.c kernel/font.c kernel/heap.c kernel/task.c kernel/sdcard.c kernel/diskio.c kernel/libc_shim.c
-VENDOR_SRCS_C := vendor/fatfs/source/ff.c
+VENDOR_SRCS_C := vendor/fatfs/source/ff.c vendor/fatfs/source/ffunicode.c
 SRCS_S := boot/startup_stm32wb55.s
 
 OBJS := $(addprefix $(BUILD_DIR)/,$(SRCS_C:.c=.o)) $(addprefix $(BUILD_DIR)/,$(VENDOR_SRCS_C:.c=.o)) $(addprefix $(BUILD_DIR)/,$(SRCS_S:.s=.o))
@@ -58,7 +71,7 @@ $(BUILD_DIR)/%.o: %.s
 	$(CC) $(ASFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/$(TARGET).elf: $(OBJS)
-	$(CC) $(LDFLAGS) $(OBJS) -o $@
+	$(CC) $(LDFLAGS) $(OBJS) $(LDLIBS) -o $@
 
 $(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).elf
 	$(OBJCOPY) -O binary $< $@

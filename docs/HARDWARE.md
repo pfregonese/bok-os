@@ -179,6 +179,20 @@ load-bearing for today's strictly sequential tests (where `sd_init()` always hap
 run again immediately before any raw block access), but necessary once real app code
 interleaves display updates with file I/O instead of doing one then the other.
 
+**Worth being precise about what the MISO pull-up actually fixed and didn't**: even after
+that fix, a real card still failed to mount with the exact numeric `FR_NO_FILESYSTEM`
+(13) — confirmed by adding numeric FRESULT codes to the test's failure messages rather
+than guessing from a plain "FAIL". That turned out to be a separate, genuine finding, not
+a symptom of the pull-up issue: the card is formatted exFAT, which `include/ffconf.h`
+hadn't enabled yet (`FF_FS_EXFAT=0`). Fixed by turning on `FF_FS_EXFAT`/`FF_USE_LFN` (the
+former requires the latter) and vendoring `ffunicode.c`, which LFN needs. That pulled in a
+64-bit divide (exFAT's larger file-size fields) that the Cortex-M4 has no native
+instruction for — `__aeabi_uldivmod`, a `libgcc` compiler-support routine, not part of
+`libc`/newlib. `-nostdlib` excludes `libgcc` too by default, same as it excludes `newlib`;
+fixed by linking `-lgcc` back in specifically — after the object files that reference it,
+not folded into the flags that precede them, since `ld` only pulls a library symbol a
+preceding object has already created a need for.
+
 ## CMSIS vendoring
 
 Bok OS writes its own startup code and drivers, but re-deriving every peripheral register

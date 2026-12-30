@@ -22,11 +22,15 @@
 
 #define FF_CODE_PAGE 437 /* US -- no need for DBCS code page complexity yet */
 
-/* LFN (long file names) and exFAT both off for now: exFAT requires LFN, and enabling
- * either is a deliberate scope decision, not an oversight -- our own test files use
- * plain 8.3-compatible names, and reading a stock Flipper card's long filenames (if it
- * has any) is a documented gap, not something silently broken. */
-#define FF_USE_LFN 0
+/* LFN (long file names) and exFAT both on: confirmed necessary on real hardware
+ * (2026-12-30) -- a real microSD card that had been used with the official firmware
+ * mounted with FR_NO_FILESYSTEM (13) when exFAT was off, meaning it's actually
+ * exFAT-formatted (common on larger cards). FF_USE_LFN=1 uses a static working buffer on
+ * .bss (option 2/3 would need dynamic allocation via ff_memalloc()/ff_memfree(), not
+ * worth it for a single-threaded filesystem user) -- not thread-safe, consistent with
+ * FF_FS_REENTRANT=0 below. Needs vendor/fatfs/source/ffunicode.c, now added to the
+ * Makefile's VENDOR_SRCS_C. */
+#define FF_USE_LFN 1
 #define FF_MAX_LFN 255
 #define FF_LFN_UNICODE 0
 #define FF_LFN_BUF 255
@@ -43,12 +47,13 @@
 #define FF_MIN_SS 512 /* matches SD_BLOCK_SIZE exactly -- fixed, not variable, sector size */
 #define FF_MAX_SS 512
 
-#define FF_LBA64 0 /* needs exFAT, which is off */
+#define FF_LBA64 0 /* 32-bit LBA is plenty -- sd_read_block()/sd_write_block() take a
+                      uint32_t lba, which alone covers 2TB at 512 bytes/sector */
 #define FF_MIN_GPT 0x10000000
 #define FF_USE_TRIM 0
 
 #define FF_FS_TINY 0
-#define FF_FS_EXFAT 0 /* needs LFN, which is off -- see note above */
+#define FF_FS_EXFAT 1 /* needed for real cards -- see the LFN note above */
 
 #define FF_FS_NORTC 1 /* no RTC yet -- every file gets this fixed timestamp instead */
 #define FF_NORTC_MON 12
