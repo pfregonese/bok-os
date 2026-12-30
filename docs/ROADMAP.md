@@ -165,11 +165,17 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       `kernel/ir.c`/`include/ir.h` — fixed 38kHz/33%-duty carrier on TIM1 CH3N (PB9,
       confirmed against the real STM32WB55 AF table and the official firmware's pin
       facts), gated by `BDTR.MOE`; IR RX (PA0) polled as a plain GPIO, counting toggle
-      edges over a short window rather than pass/fail. Builds clean; **not yet
-      confirmed on real hardware** — awaiting a flash + full power cycle + (ideally) a
-      phone camera check on the LED and a real remote held nearby for the RX count.
-      One documented uncertainty worth flagging if nothing shows up on camera: the
-      TIM1 complementary-channel polarity bit (`CC3NP`) — see docs/HARDWARE.md.
+      edges over a short window rather than pass/fail. **Partially confirmed on real
+      hardware (2026-12-30)**: runs cleanly with no crash/hang and no regression to
+      anything earlier (SD/FatFs/CC1101 all still read correctly first), and RX reads a
+      clean "IR EDGES 0" with nothing nearby — confirms the pull-up choice prevents
+      false triggering from a floating input, same class of finding as the Milestone 4
+      SPI MISO pull-up. **Not yet confirmed**: whether the LED actually emits the
+      38kHz carrier (needs a phone camera aimed at the IR port specifically, not done
+      yet) or whether RX can detect a real remote (needs one held nearby during the
+      test window, also not done yet) — the one documented uncertainty worth checking
+      first if the LED doesn't visibly glow is the TIM1 complementary-channel polarity
+      bit (`CC3NP`) — see docs/HARDWARE.md.
 - [ ] ST25R3916 NFC driver (SPI) + a minimal ISO14443-A read path. This is the hardest driver
       in the list — budget real time for it.
 - [ ] USB device mode (CDC-ACM for a serial console over USB is the realistic first target;
