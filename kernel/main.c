@@ -8,7 +8,8 @@
  *   - SysTick/64MHz clock accuracy: the boot-time buzz, timed with a stopwatch, lands at
  *     ~2 real seconds against the delay_ms(2000) call.
  *   - buttons + vibration motor: pressing a button buzzes it, immediately, correctly.
- *   - the display: the test pattern (border + four corner squares) is visible on screen.
+ *   - the display: a bordered boot splash ("BOK OS" / "HELLO WORLD", see kernel/font.c)
+ *     is visible on screen.
  *
  * One real debugging detour along the way, worth remembering: dfu-util's ":leave" jump
  * into freshly-flashed firmware is a CPU-level reset, not a true power-on reset. After
@@ -21,6 +22,7 @@
 
 #include "buttons.h"
 #include "display.h"
+#include "font.h"
 #include "gpio.h"
 #include "systick.h"
 #include "usart.h"
@@ -29,18 +31,29 @@ void clock_init(void);
 
 static const GpioPin VIBRO = {GPIOA, 8};
 
-/* Border + four corner squares: touches every page (all 8) and both edge columns, so a
- * blank or garbled screen is immediately obvious rather than looking "close enough." */
-static void draw_test_pattern(void) {
+/* The boot splash: a thin border frame (still touches every page/both edge columns, so a
+ * garbled screen is still obvious), "BOK OS" at 2x scale, and a classic "HELLO WORLD"
+ * underneath it -- every OS's actual first message, and ours. Both lines centered via
+ * font_text_width() rather than hand-tuned positions, so this still centers correctly if
+ * either string changes later. */
+static void draw_boot_splash(void) {
   display_clear();
   display_fill_rect(0, 0, DISPLAY_WIDTH, 1, true);
   display_fill_rect(0, DISPLAY_HEIGHT - 1, DISPLAY_WIDTH, 1, true);
   display_fill_rect(0, 0, 1, DISPLAY_HEIGHT, true);
   display_fill_rect(DISPLAY_WIDTH - 1, 0, 1, DISPLAY_HEIGHT, true);
-  display_fill_rect(0, 0, 10, 10, true);
-  display_fill_rect(DISPLAY_WIDTH - 10, 0, 10, 10, true);
-  display_fill_rect(0, DISPLAY_HEIGHT - 10, 10, 10, true);
-  display_fill_rect(DISPLAY_WIDTH - 10, DISPLAY_HEIGHT - 10, 10, 10, true);
+
+  const char *title = "BOK OS";
+  const char *subtitle = "HELLO WORLD";
+  int title_scale = 2;
+  int subtitle_scale = 1;
+
+  int title_x = (DISPLAY_WIDTH - font_text_width(title, title_scale)) / 2;
+  int subtitle_x = (DISPLAY_WIDTH - font_text_width(subtitle, subtitle_scale)) / 2;
+
+  font_draw_text(title_x, 12, title, title_scale);
+  font_draw_text(subtitle_x, 36, subtitle, subtitle_scale);
+
   display_flush();
 }
 
@@ -54,7 +67,7 @@ int main(void) {
 
   usart1_puts("Bok OS: boot chain + clock + buttons + UART + display up.\r\n");
 
-  draw_test_pattern();
+  draw_boot_splash();
 
   /* Boot-time SysTick/clock check -- see file comment above. */
   gpio_set(&VIBRO);
