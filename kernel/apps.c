@@ -64,6 +64,16 @@ static void append(char *dst, int *j, const char *s) {
   }
 }
 
+/* Shared app-screen title bar: same dark bar + light text every app uses, plus its
+ * menu icon mirrored at the top-right -- a small, deliberate thread tying the live app
+ * screens visually back to the menu row they were launched from, not six screens that
+ * each happen to look vaguely similar. */
+static void draw_title_bar(const char *title, const Icon *icon) {
+  display_fill_rect(0, 0, DISPLAY_WIDTH, 12, true);
+  font_draw_text_ex(3, 2, title, 1, false);
+  icon_draw(DISPLAY_WIDTH - 3 - ICON_SIZE, 2, icon, 1, false);
+}
+
 /* ---------------------------------------------------------------- Sub-GHz screen -- */
 
 static void subghz_on_enter(void) {
@@ -75,8 +85,7 @@ static void subghz_on_enter(void) {
 
 static void subghz_render(void) {
   display_clear();
-  display_fill_rect(0, 0, DISPLAY_WIDTH, 12, true);
-  font_draw_text_ex(3, 2, "SUB-GHZ 433.92", 1, false);
+  draw_title_bar("SUB-GHZ 433.92", &ICON_SUBGHZ);
 
   int dbm = cc1101_read_rssi_dbm();
 
@@ -145,8 +154,7 @@ static void ir_render(void) {
   }
 
   display_clear();
-  display_fill_rect(0, 0, DISPLAY_WIDTH, 12, true);
-  font_draw_text_ex(3, 2, "INFRARED", 1, false);
+  draw_title_bar("INFRARED", &ICON_IR);
 
   char msg[16];
   int j = 0;
@@ -189,8 +197,7 @@ static void nfc_on_enter(void) {
 
 static void nfc_render(void) {
   display_clear();
-  display_fill_rect(0, 0, DISPLAY_WIDTH, 12, true);
-  font_draw_text_ex(3, 2, "NFC", 1, false);
+  draw_title_bar("NFC", &ICON_NFC);
 
   if (nfc_result[0]) {
     font_draw_text(3, 24, nfc_result, 1);
@@ -237,10 +244,17 @@ static const Screen NFC_SCREEN = {nfc_on_enter, nfc_render, nfc_on_button};
 
 /* ------------------------------------------------------------------ Files screen -- */
 
-#define FILES_MAX 4
+/* Real root-directory listing, not a stub -- FatFs f_opendir()/f_readdir() against
+ * whatever filesystem is actually on the card. Uses the same scrollable Menu widget
+ * the main menu does (reusing menu_move()/menu_draw() rather than the fixed
+ * first-N-entries static list this screen started as), so a card with more files than
+ * fit on screen is genuinely browsable, not silently truncated. */
+#define FILES_MAX 16
 #define FILES_NAME_LEN 20
 
 static char file_names[FILES_MAX][FILES_NAME_LEN + 1];
+static MenuItem file_items[FILES_MAX];
+static Menu files_menu;
 static int file_count;
 static bool sd_ok;
 static FRESULT files_mount_result;
@@ -274,15 +288,25 @@ static void files_on_enter(void) {
       file_names[file_count][i] = fno.fname[i];
     }
     file_names[file_count][i] = '\0';
+    file_items[file_count].label = file_names[file_count];
+    file_items[file_count].icon = &ICON_FILES;
     file_count++;
   }
   f_closedir(&dir);
+
+  if (file_count > 0) {
+    menu_init(&files_menu, "FILES", file_items, file_count);
+  }
 }
 
 static void files_render(void) {
+  if (sd_ok && file_count > 0) {
+    menu_draw(&files_menu); /* clears/flushes itself, same as the main menu */
+    return;
+  }
+
   display_clear();
-  display_fill_rect(0, 0, DISPLAY_WIDTH, 12, true);
-  font_draw_text_ex(3, 2, "FILES", 1, false);
+  draw_title_bar("FILES", &ICON_FILES);
 
   if (!sd_is_present()) {
     font_draw_text(3, 24, "NO SD CARD", 1);
@@ -295,12 +319,8 @@ static void files_render(void) {
     append(msg, &j, num);
     msg[j] = '\0';
     font_draw_text(3, 24, msg, 1);
-  } else if (file_count == 0) {
-    font_draw_text(3, 24, "EMPTY", 1);
   } else {
-    for (int i = 0; i < file_count; i++) {
-      font_draw_text(3, 14 + i * 9, file_names[i], 1);
-    }
+    font_draw_text(3, 24, "EMPTY", 1);
   }
 
   font_draw_text(3, 54, "BACK=EXIT", 1);
@@ -308,6 +328,18 @@ static void files_render(void) {
 }
 
 static void files_on_button(Button button) {
+  if (sd_ok && file_count > 0) {
+    if (button == ButtonUp) {
+      menu_move(&files_menu, -1);
+      return;
+    }
+    if (button == ButtonDown) {
+      menu_move(&files_menu, 1);
+      return;
+    }
+    /* OK (viewing/opening a file) isn't implemented yet -- deliberately a no-op
+     * rather than pretending to do something it doesn't. */
+  }
   if (button == ButtonBack) {
     screen_pop();
   }
@@ -324,8 +356,7 @@ static uint8_t settings_contrast = CONTRAST_DEFAULT_GUESS;
 
 static void settings_render(void) {
   display_clear();
-  display_fill_rect(0, 0, DISPLAY_WIDTH, 12, true);
-  font_draw_text_ex(3, 2, "SETTINGS", 1, false);
+  draw_title_bar("SETTINGS", &ICON_SETTINGS);
 
   char msg[16];
   int j = 0;
@@ -367,8 +398,7 @@ static const Screen SETTINGS_SCREEN = {NULL, settings_render, settings_on_button
 
 static void about_render(void) {
   display_clear();
-  display_fill_rect(0, 0, DISPLAY_WIDTH, 12, true);
-  font_draw_text_ex(3, 2, "ABOUT", 1, false);
+  draw_title_bar("ABOUT", &ICON_ABOUT);
 
   font_draw_text(3, 16, "BOK OS", 2);
   font_draw_text(3, 32, "MILESTONE 5", 1);

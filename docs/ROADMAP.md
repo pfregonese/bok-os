@@ -250,9 +250,17 @@ you actually navigate and use.
       incoming one draws — navigation reads as an intentional transition, not an
       instant cut. Also makes the boot sequence's hand-off from the system-check
       screen into the main menu itself a transition, not a jump cut.
+- [x] Every app screen's title bar now mirrors its menu icon at the top-right (shared
+      `draw_title_bar()` helper in `kernel/apps.c`) — a small deliberate thread tying
+      the live app screens visually back to the menu row that launched them.
+- [x] Files browser upgraded from a fixed first-4-entries static list to a real
+      scrollable listing (up to 16 entries) built on the same `Menu`/`menu_move()`/
+      `menu_draw()` widget the main menu uses — Up/Down browse a real card's root
+      directory properly now, not a silent truncation.
 - [ ] Still ahead: a battery/clock status element in menu screens (no RTC or
       battery-ADC driver exists yet to back it with real data — not faked in the
-      meantime), and a scrollable (not just first-4-entries) Files browser.
+      meantime), and actually opening/viewing a file from the Files browser (OK is
+      currently a deliberate no-op there, not a fake "do nothing and call it done").
 
 ## Explicitly deferred / stretch goals
 - BLE via the M0+ radio core's IPCC protocol (ST's AN5289 documents the mailbox interface).
