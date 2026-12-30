@@ -141,7 +141,16 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       worth being honest that it didn't turn out to be *the* fix for this specific result.
 
 ## Milestone 5 — The actual Flipper features
-- [ ] CC1101 Sub-GHz driver (SPI, well-documented chip, realistic to do fully from scratch).
+- [ ] CC1101 Sub-GHz driver (SPI, well-documented chip, realistic to do fully from
+      scratch). First slice written: new `kernel/spi1.c`/`include/spi1.h` driver for
+      SPI1 ("bus R", shared with NFC), plus `kernel/cc1101.c`/`include/cc1101.h` —
+      reset (SRES, with the datasheet's required CSn/SO handshake) and a PARTNUM/VERSION
+      status-register read, confirmed against the chip's own public datasheet
+      (TI SWRS061I) rather than guessed — see docs/HARDWARE.md's dedicated section.
+      Builds clean; **not yet confirmed on real hardware** — awaiting a flash + full
+      power cycle. This is deliberately just the "is anything real on the other end of
+      the wire" step, same role `sd_self_test()` played at the start of Milestone 4 —
+      actual TX/RX, register config, and GDO0 interrupt wiring come after this confirms.
 - [ ] IR TX (timer PWM) and RX (input capture).
 - [ ] ST25R3916 NFC driver (SPI) + a minimal ISO14443-A read path. This is the hardest driver
       in the list — budget real time for it.

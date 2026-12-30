@@ -25,6 +25,7 @@
  * so far, and then control permanently passes to the two tasks.
  */
 
+#include "cc1101.h"
 #include "display.h"
 #include "ff.h"
 #include "font.h"
@@ -233,6 +234,36 @@ static void fatfs_self_test(void) {
   }
 }
 
+/* Milestone 5's first observable step: reset the real CC1101 and read its PARTNUM/
+ * VERSION status registers back over SPI1. PARTNUM should always read 0x00; VERSION
+ * varies by die revision, so it's shown rather than compared -- same "show the real
+ * number" discipline Milestone 4 settled on for FRESULT codes, since a plain OK/FAIL
+ * here couldn't distinguish "no chip responding" (partnum reads 0xFF, the SPI idle
+ * filler byte, if MISO is stuck high / nothing's driving it) from "chip responded with
+ * something unexpected". */
+static void cc1101_self_test(void) {
+  cc1101_init();
+  cc1101_reset();
+
+  uint8_t partnum = 0;
+  uint8_t version = 0;
+  bool ok = cc1101_read_part_info(&partnum, &version);
+
+  char msg[16];
+  char num[10];
+  int j = 0;
+  const char *prefix = ok ? "CC1101 V" : "CC1101 BAD";
+  for (int i = 0; prefix[i]; i++) {
+    msg[j++] = prefix[i];
+  }
+  u32_to_str(ok ? version : partnum, num);
+  for (int i = 0; num[i]; i++) {
+    msg[j++] = num[i];
+  }
+  msg[j] = '\0';
+  draw_status_line(msg);
+}
+
 static void task_vibro_pulse(void) {
   for (;;) {
     gpio_set(&VIBRO);
@@ -289,8 +320,11 @@ int main(void) {
   delay_ms(3000); /* readable before fatfs_self_test() overwrites the same screen row */
 
   fatfs_self_test();
+  delay_ms(3000);
+
+  cc1101_self_test();
   /* task_screen_counter (below) redraws this same screen row once the scheduler starts --
-   * pause here so the FatFs test result is actually readable before that happens. */
+   * pause here so the CC1101 test result is actually readable before that happens. */
   delay_ms(3000);
 
   task_create(task_vibro_pulse, 512);

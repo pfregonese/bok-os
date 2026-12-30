@@ -4,11 +4,12 @@
 #include <stdint.h>
 
 /*
- * SPI2 ("bus D" in the official firmware's naming) -- shared by the display, NFC, and
- * SD card on real hardware; Bok OS currently drives the display and SD card on it.
- * SCK=PD1, MISO=PC2, MOSI=PB15, all AF5 -- confirmed against furi_hal_spi_config.c, see
- * docs/HARDWARE.md. Mode 0 (CPOL=0, CPHA=0) throughout -- every device on this bus
- * confirmed to want that same mode.
+ * SPI2 ("bus D" in the official firmware's naming) -- shared by the display and SD card
+ * on real hardware (NFC is actually on SPI1/"bus R" alongside CC1101, not here -- an
+ * earlier doc note had this wrong, see docs/HARDWARE.md). SCK=PD1, MISO=PC2, MOSI=PB15,
+ * all AF5 -- confirmed against furi_hal_spi_config.c, see docs/HARDWARE.md. Mode 0
+ * (CPOL=0, CPHA=0) throughout -- every device on this bus confirmed to want that same
+ * mode.
  *
  * Software NSS: every device on this bus uses a plain GPIO chip-select, not SPI2's
  * hardware NSS pin. Only one device is selected (CS low) at a time, so the bus is

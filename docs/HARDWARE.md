@@ -194,6 +194,46 @@ fixed by linking `-lgcc` back in specifically — after the object files that re
 not folded into the flags that precede them, since `ld` only pulls a library symbol a
 preceding object has already created a need for.
 
+## CC1101 Sub-GHz (Milestone 5) — fully public datasheet, nothing guessed from reference firmware
+
+Unlike every driver so far, the CC1101's own protocol is confirmed directly against its
+public TI datasheet (SWRS061I), not against the Flipper firmware — only the pin map
+(CS=PD0, GDO0=PA1) and bus assignment (SPI1 "bus R", mode 0, 8MHz) came from
+`furi_hal_resources.h`/`furi_hal_spi_config.c`.
+
+- **Header byte format**: every SPI transaction starts with one header byte — R/W bit
+  (bit 7), burst bit (bit 6), 6-bit address. Config registers (0x00-0x2E): single access
+  is `addr`/`addr|0x80` (write/read), burst is `addr|0x40`/`addr|0xC0`. Addresses
+  0x30-0x3D are special: burst bit *clear* on write means "command strobe" (SRES=0x30,
+  SIDLE=0x36, SNOP=0x3D, etc. — Table 42), burst bit *set* on read means "status
+  register" instead (PARTNUM=0xF0, VERSION=0xF1 — Table 44/45). Same base address,
+  different meaning depending on R/W+burst, not a typo.
+- **CSn/SO handshake**: the MCU must wait for SO (shared pin with MISO) to go low after
+  pulling CSn low, before sending the header byte — this is `CHIP_RDYn` clearing,
+  confirmed in the chip status byte's bit 7. Skipping this wait is the kind of mistake
+  that "mostly works" (crystal's usually already stable) until it doesn't. An SRES
+  strobe needs the same wait a second time afterward, since reset restarts the crystal.
+  Power-up-specific extra steps (SCLK=1/SI=0, double CSn toggle — datasheet section
+  19.1.1) are **not** needed here: Bok OS never controls CC1101's power rail, the chip's
+  already been running since the Flipper's own power-on, so the simpler "manual reset"
+  path (section 19.1.2 — just CSn low/wait-SO-low/SRES/wait-SO-low again) applies.
+- **First observable test** (`cc1101_self_test()` in `kernel/main.c`): reset the chip,
+  then read back the PARTNUM (always 0x00 on every real CC1101 — Table 44) and VERSION
+  (varies by die revision, so shown rather than pass/fail-compared, same "show the real
+  number" call Milestone 4 made for FRESULT codes) status registers. A genuinely
+  non-responding bus (nothing driving MISO, SPI1 wiring wrong, etc.) reads back 0xFF —
+  the idle SPI filler byte — not 0x00, so this test is more than "something came back":
+  it specifically confirms the chip itself is on the other end of the wire.
+- `kernel/spi1.c`/`include/spi1.h` is the new SPI1 "bus R" driver, structurally parallel
+  to `kernel/spi.c` (SPI2/"bus D") — software NSS, blocking full-duplex transfer, same
+  CR2 8-bit/FIFO-threshold pairing. The one real difference: bus R's two devices want
+  *different* SPI modes (CC1101 mode 0, NFC mode 2), so `spi1_set_mode()` exists where
+  bus D only ever needed a baud-rate switch. `spi1_miso_level()` is the one bus-D driver
+  doesn't have an equivalent of — CC1101 needs to read the raw MISO/SO pin state outside
+  of a normal SPI transfer for the CSn/SO handshake above; GPIO IDR reflects the pin's
+  real electrical level regardless of whether SPI1 currently owns its alternate
+  function, so this works without reconfiguring the pin.
+
 ## CMSIS vendoring
 
 Bok OS writes its own startup code and drivers, but re-deriving every peripheral register
