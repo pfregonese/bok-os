@@ -127,6 +127,35 @@ doesn't end up using that macro directly):
   point — nothing in Bok OS does yet. If that changes, this needs updating to handle lazy
   FP stacking (`EXC_RETURN` bit 4) before any task touches a `float`.
 
+## SD card (Milestone 4) — public spec, two facts confirmed against real working code
+
+`kernel/sdcard.c` implements SD-over-SPI against the public SD Simplified Physical Layer
+Specification (command frame format, R1/R3/R7 response shapes, the CMD0→CMD8→ACMD41→CMD58
+bring-up sequence, data tokens) — none of that is Flipper-specific. Two things a generic
+spec summary doesn't pin down, confirmed instead against the official firmware's actual
+working code (`targets/f7/furi_hal/furi_hal_sd.c`, read as a hardware-fact reference, same
+boundary as the pin map and display bring-up elsewhere in this project):
+
+- **SD_CS = PC12, SD_CD = PC10.** Card detect is active-low with an internal pull-up
+  (confirmed from the official firmware's own `furi_hal_sd_is_present()`): the switch
+  pulls the pin low when a card is physically present, pulled high otherwise.
+- **Clock speed**: 2MHz during the CMD0..CMD58 bring-up sequence, 16MHz after — both
+  match the official firmware's own SPI presets exactly
+  (`furi_hal_spi_bus_handle_sd_slow` / `_fast`). Both use SPI mode 0, same as the display.
+- SD/SDHC/SDXC address blocks directly by block number; older SDSC cards address by byte
+  offset (`block_number * 512`) and need an explicit `CMD16` to fix the block length —
+  `sd_high_capacity` (set from the CCS bit in CMD58's OCR response) branches on this.
+- Only the "v2" bring-up path (cards that respond to CMD8) is implemented. Genuinely
+  ancient pre-2006 cards are a documented gap (`SD_ERR_CMD8_REJECTED`), not silently
+  mishandled.
+
+A real bug caught while building this, not specific to SD: `spi2_write()` never read back
+the RX side of a full-duplex SPI transfer. Every byte shifted out also shifts one in —
+never draining it risks the RX FIFO overrunning (`OVR`). Apparently harmless for the
+display (which never reads anything back, and OVR doesn't affect what's already gone out
+on MOSI), but still wrong; fixed by routing all SPI traffic through one `spi2_transfer()`
+that always drains RX, even when the caller only cares about what it sent.
+
 ## CMSIS vendoring
 
 Bok OS writes its own startup code and drivers, but re-deriving every peripheral register

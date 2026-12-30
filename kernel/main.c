@@ -29,6 +29,7 @@
 #include "font.h"
 #include "gpio.h"
 #include "heap.h"
+#include "sdcard.h"
 #include "systick.h"
 #include "task.h"
 #include "usart.h"
@@ -75,6 +76,65 @@ static void u32_to_str(uint32_t v, char *buf) {
     buf[j++] = tmp[--i];
   }
   buf[j] = '\0';
+}
+
+static void draw_status_line(const char *text) {
+  display_fill_rect(0, 50, DISPLAY_WIDTH - 2, 9, false);
+  font_draw_text(2, 50, text, 1);
+  display_flush();
+}
+
+/* Round-trip test on one block, picked arbitrarily far from block 0 (MBR/boot sector)
+ * to reduce the odds of touching anything structurally important on a card that already
+ * has a filesystem on it. Reads the block's original content first and restores it
+ * afterward regardless of the test's outcome -- best-effort, not a guarantee (a power
+ * loss between the test write and the restore would still lose that one block), but
+ * meaningfully safer than an unconditional blind write. */
+#define SD_TEST_LBA 1000UL
+
+static void sd_self_test(void) {
+  if (!sd_is_present()) {
+    draw_status_line("NO SD CARD");
+    return;
+  }
+
+  if (sd_init() != SD_OK) {
+    draw_status_line("SD INIT FAIL");
+    return;
+  }
+
+  static uint8_t original[SD_BLOCK_SIZE];
+  static uint8_t pattern[SD_BLOCK_SIZE];
+  static uint8_t verify[SD_BLOCK_SIZE];
+
+  for (int i = 0; i < SD_BLOCK_SIZE; i++) {
+    pattern[i] = (uint8_t)(i & 0xFFU);
+  }
+
+  if (sd_read_block(SD_TEST_LBA, original) != SD_OK) {
+    draw_status_line("SD READ FAIL");
+    return;
+  }
+  if (sd_write_block(SD_TEST_LBA, pattern) != SD_OK) {
+    draw_status_line("SD WRITE FAIL");
+    return;
+  }
+  if (sd_read_block(SD_TEST_LBA, verify) != SD_OK) {
+    draw_status_line("SD VERIFY FAIL");
+    return;
+  }
+
+  bool match = true;
+  for (int i = 0; i < SD_BLOCK_SIZE; i++) {
+    if (verify[i] != pattern[i]) {
+      match = false;
+      break;
+    }
+  }
+
+  sd_write_block(SD_TEST_LBA, original); /* best-effort restore -- see comment above */
+
+  draw_status_line(match ? "SD TEST OK" : "SD TEST FAIL");
 }
 
 static void task_vibro_pulse(void) {
@@ -128,6 +188,11 @@ int main(void) {
   gpio_set(&VIBRO);
   delay_ms(2000);
   gpio_clear(&VIBRO);
+
+  sd_self_test();
+  /* task_screen_counter (below) redraws this same screen row once the scheduler starts --
+   * pause here so the SD test result is actually readable before that happens. */
+  delay_ms(3000);
 
   task_create(task_vibro_pulse, 512);
   task_create(task_screen_counter, 512);

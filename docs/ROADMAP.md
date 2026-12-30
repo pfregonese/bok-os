@@ -110,10 +110,19 @@ before moving to the next. No milestone is "done" until it survives a power cycl
   "nothing crashed."
 
 ## Milestone 4 — Storage
-- [ ] SD card driver in SPI mode (command set, response parsing, block read/write).
+- [x] SD card driver written (`kernel/sdcard.c`): full command set, R1/R3/R7 response
+      parsing, single-block read/write. SD_CS/SD_CD pins and the two-speed (2MHz
+      init / 16MHz operation) convention confirmed against the official firmware's own
+      working code — see docs/HARDWARE.md's dedicated section. Only the "v2" bring-up
+      path (CMD8-aware cards) is implemented; pre-2006 cards are a documented gap.
+      Self-test added to `kernel/main.c` (read-modify-verify-restore on an arbitrary
+      block, not block 0, to avoid touching MBR/filesystem structures) — displays
+      "SD TEST OK"/"FAIL" on screen. **Not yet confirmed on real hardware** — needs an
+      actual microSD card inserted to test against.
 - [ ] Filesystem: vendor FatFs (MIT-licensed, standard for exactly this use case) rather than
       hand-rolling FAT — reserve from-scratch effort for the kernel/drivers, not re-deriving a
-      30-year-old spec.
+      30-year-old spec. Deliberately sequenced after the raw block driver is confirmed
+      working on real hardware, not built on top of an unverified layer.
 
 ## Milestone 5 — The actual Flipper features
 - [ ] CC1101 Sub-GHz driver (SPI, well-documented chip, realistic to do fully from scratch).

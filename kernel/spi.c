@@ -5,17 +5,20 @@
 #define SPI2_AF 5U
 
 static const GpioPin SPI2_SCK = {GPIOD, 1};
+static const GpioPin SPI2_MISO = {GPIOC, 2};
 static const GpioPin SPI2_MOSI = {GPIOB, 15};
 
 void spi2_init(void) {
   gpio_init_af(&SPI2_SCK, SPI2_AF);
+  gpio_init_af(&SPI2_MISO, SPI2_AF);
   gpio_init_af(&SPI2_MOSI, SPI2_AF);
 
   RCC->APB1ENR1 |= RCC_APB1ENR1_SPI2EN;
 
   /* CR1: master, software NSS (every device on this bus uses a plain GPIO CS, not
-   * hardware NSS), BR=011 => APB1(64MHz)/16 = 4MHz, CPOL=0/CPHA=0 (mode 0). */
-  SPI2->CR1 = SPI_CR1_MSTR | SPI_CR1_SSM | SPI_CR1_SSI | SPI_CR1_BR_0 | SPI_CR1_BR_1;
+   * hardware NSS), CPOL=0/CPHA=0 (mode 0). BR starts at the display's speed -- existing
+   * display code doesn't need to change to keep working. */
+  SPI2->CR1 = SPI_CR1_MSTR | SPI_CR1_SSM | SPI_CR1_SSI | (SPI2_BR_DIV16 << SPI_CR1_BR_Pos);
 
   /* CR2: 8-bit data frames (DS=0111) + FIFO RX threshold at quarter-full (FRXTH=1),
    * the pairing this SPI peripheral generation expects for 8-bit transfers. */
@@ -24,13 +27,31 @@ void spi2_init(void) {
   SPI2->CR1 |= SPI_CR1_SPE;
 }
 
+void spi2_set_baud_div(Spi2BaudDiv div) {
+  /* BR must only be changed while SPE is disabled (RM0434). */
+  SPI2->CR1 &= ~SPI_CR1_SPE;
+  SPI2->CR1 = (SPI2->CR1 & ~SPI_CR1_BR_Msk) | ((uint32_t)div << SPI_CR1_BR_Pos);
+  SPI2->CR1 |= SPI_CR1_SPE;
+}
+
 void spi2_write(const uint8_t *data, size_t len) {
+  spi2_transfer(data, NULL, len);
+}
+
+void spi2_transfer(const uint8_t *tx, uint8_t *rx, size_t len) {
   volatile uint8_t *dr = (volatile uint8_t *)&SPI2->DR;
 
   for (size_t i = 0; i < len; i++) {
     while (!(SPI2->SR & SPI_SR_TXE_Msk)) {
     }
-    *dr = data[i];
+    *dr = tx ? tx[i] : 0xFFU;
+
+    while (!(SPI2->SR & SPI_SR_RXNE_Msk)) {
+    }
+    uint8_t received = *dr;
+    if (rx) {
+      rx[i] = received;
+    }
   }
 
   while (SPI2->SR & SPI_SR_BSY_Msk) {
