@@ -1,0 +1,8 @@
+build/
+backups/
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map

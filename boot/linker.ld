@@ -1,0 +1,81 @@
+/*
+ * Bok OS linker script — STM32WB55RG, CPU1 (Cortex-M4) side only.
+ *
+ * Deliberately conservative vs. the full chip capacity (see docs/HARDWARE.md):
+ *   - FLASH is capped at 512K of the physical 1M. The wireless-stack binary's actual
+ *     footprint depends on the installed FUS/stack version and hasn't been confirmed on
+ *     real hardware yet. Revisit this once a target device's flash layout is dumped.
+ *   - RAM claims only SRAM1 (192K @ 0x20000000). SRAM2a/SRAM2b are never mapped here —
+ *     part of that region is hardware-secured for CPU2, and the rest is the IPCC mailbox.
+ *     Bok OS v1 does not talk to CPU2 at all, so it has no business touching SRAM2.
+ */
+
+MEMORY
+{
+  FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 512K
+  RAM1  (rwx) : ORIGIN = 0x20000000, LENGTH = 192K
+}
+
+/* Top of RAM1 — initial stack pointer. Grows down. */
+_estack = ORIGIN(RAM1) + LENGTH(RAM1);
+
+/* Reserve a fixed minimum stack; the linker fails the build instead of silently
+ * letting .bss/.data collide with the stack at link time if this doesn't fit. */
+_min_stack_size = 4K;
+
+SECTIONS
+{
+  .isr_vector :
+  {
+    . = ALIGN(4);
+    KEEP(*(.isr_vector))
+    . = ALIGN(4);
+  } > FLASH
+
+  .text :
+  {
+    . = ALIGN(4);
+    *(.text)
+    *(.text*)
+    *(.rodata)
+    *(.rodata*)
+    . = ALIGN(4);
+    _etext = .;
+  } > FLASH
+
+  /* Start address for .data in flash, used by the startup code's copy loop. */
+  _sidata = LOADADDR(.data);
+
+  .data : AT (_etext)
+  {
+    . = ALIGN(4);
+    _sdata = .;
+    *(.data)
+    *(.data*)
+    . = ALIGN(4);
+    _edata = .;
+  } > RAM1
+
+  .bss :
+  {
+    . = ALIGN(4);
+    _sbss = .;
+    *(.bss)
+    *(.bss*)
+    *(COMMON)
+    . = ALIGN(4);
+    _ebss = .;
+  } > RAM1
+
+  ._user_heap_stack :
+  {
+    . = ALIGN(8);
+    . = . + _min_stack_size;
+    . = ALIGN(8);
+  } > RAM1
+
+  /DISCARD/ :
+  {
+    *(.ARM.exidx*)
+  }
+}
