@@ -117,8 +117,9 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       path (CMD8-aware cards) is implemented; pre-2006 cards are a documented gap.
       Self-test added to `kernel/main.c` (read-modify-verify-restore on an arbitrary
       block, not block 0, to avoid touching MBR/filesystem structures) — displays
-      "SD TEST OK"/"FAIL" on screen. **Not yet confirmed on real hardware** — needs an
-      actual microSD card inserted to test against.
+      "SD TEST OK"/"FAIL" on screen. **Confirmed on real hardware (2026-12-30), first
+      flash, no debugging needed**: full bring-up sequence (CMD0→CMD8→ACMD41→CMD58) and
+      the read-write-verify round trip both worked correctly against a real card.
 - [ ] Filesystem: vendor FatFs (MIT-licensed, standard for exactly this use case) rather than
       hand-rolling FAT — reserve from-scratch effort for the kernel/drivers, not re-deriving a
       30-year-old spec. Deliberately sequenced after the raw block driver is confirmed
