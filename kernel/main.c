@@ -143,7 +143,31 @@ static void sd_self_test(void) {
 
 /* Mounts whatever FAT filesystem is already on the card (not formatting it -- FF_USE_MKFS
  * is off, see include/ffconf.h), writes a small test file, reads it back, and compares.
- * Own file, own name ("BOKOS.TXT") -- doesn't touch anything already on the card. */
+ * Own file, own name ("BOKOS.TXT") -- doesn't touch anything already on the card.
+ *
+ * Failure messages show the exact numeric FRESULT (vendor/fatfs/source/ff.h), not just
+ * "FAIL" -- confirmed on real hardware (2026-12-30) that a plain pass/fail message isn't
+ * enough to diagnose from: the raw SD block test passing, and the scheduler/counter
+ * demo continuing to run normally afterward, already prove the hardware/SPI layer is
+ * solid, so a mount failure specifically points at FatFs's own filesystem-type
+ * detection -- most likely FR_NO_FILESYSTEM (13) if the card is formatted exFAT, which
+ * include/ffconf.h deliberately doesn't support yet (FF_FS_EXFAT=0). The numeric code
+ * confirms which case it actually is instead of guessing. */
+static void draw_fresult_fail(const char *prefix, FRESULT code) {
+  char msg[16];
+  char num[10];
+  int j = 0;
+  for (int i = 0; prefix[i]; i++) {
+    msg[j++] = prefix[i];
+  }
+  u32_to_str((uint32_t)code, num);
+  for (int i = 0; num[i]; i++) {
+    msg[j++] = num[i];
+  }
+  msg[j] = '\0';
+  draw_status_line(msg);
+}
+
 static void fatfs_self_test(void) {
   static FATFS fs;
   static FIL file;
@@ -152,13 +176,15 @@ static void fatfs_self_test(void) {
   UINT bw = 0;
   UINT br = 0;
 
-  if (f_mount(&fs, "", 1) != FR_OK) {
-    draw_status_line("FATFS MNT FAIL");
+  FRESULT mount_result = f_mount(&fs, "", 1);
+  if (mount_result != FR_OK) {
+    draw_fresult_fail("MNT", mount_result);
     return;
   }
 
-  if (f_open(&file, "BOKOS.TXT", FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) {
-    draw_status_line("FATFS OPEN FAIL");
+  FRESULT open_result = f_open(&file, "BOKOS.TXT", FA_CREATE_ALWAYS | FA_WRITE);
+  if (open_result != FR_OK) {
+    draw_fresult_fail("OPEN", open_result);
     return;
   }
   FRESULT write_result = f_write(&file, test_string, (UINT)strlen(test_string), &bw);
@@ -166,12 +192,13 @@ static void fatfs_self_test(void) {
   if (write_result != FR_OK) {
     /* bw is 0..14 here, not 15 -- was previously indistinguishable from a successful
      * write of corrupted-but-15-bytes data, since nothing checked this return value. */
-    draw_status_line("FATFS WRITE FAIL");
+    draw_fresult_fail("WRIT", write_result);
     return;
   }
 
-  if (f_open(&file, "BOKOS.TXT", FA_READ) != FR_OK) {
-    draw_status_line("FATFS READ FAIL");
+  FRESULT open_read_result = f_open(&file, "BOKOS.TXT", FA_READ);
+  if (open_read_result != FR_OK) {
+    draw_fresult_fail("READ", open_read_result);
     return;
   }
   f_read(&file, read_buf, sizeof(read_buf) - 1, &br);
