@@ -91,6 +91,42 @@ code itself is original):
 - **Framebuffer**: 8 pages × 128 columns, bit 0 = top row of each page's 8 pixels — the
   standard orientation for this controller family.
 
+## Scheduler context switch (Milestone 3) — ARM architecture facts, not CMSIS
+
+`kernel/task.c`'s context switch is the one piece of Bok OS that needed the ARMv7-M
+Architecture Reference Manual directly rather than CMSIS headers or the official firmware
+— CMSIS gives register *definitions*, not the exception entry/return *behavior* this
+depends on. Confirmed facts, cross-checked against the vendored `core_cm4.h` where
+possible (e.g. it independently defines `EXC_RETURN_THREAD_PSP` as the exact same
+`0xFFFFFFFD` value derived here, which is reassuring corroboration even though the code
+doesn't end up using that macro directly):
+
+- **Exception entry** pushes `R0,R1,R2,R3,R12,LR,PC,xPSR` (in that order, R0 lowest
+  address) onto whichever stack — MSP or PSP — was active in Thread mode just before the
+  exception, *before* the handler's own code starts running. The handler itself then
+  always executes on MSP regardless (Handler mode is architecturally always MSP), which
+  is exactly why calling an ordinary C function (`scheduler_pick_next()`) from inside
+  `PendSV_Handler` via `bl` is completely safe — it uses MSP, untouched by whatever PSP
+  bookkeeping the handler is doing around it.
+- Hardware does **not** auto-stack `R4-R11` — software must push/pop those itself,
+  immediately below the hardware frame.
+- `BX` to `0xFFFFFFFD` (`EXC_RETURN_THREAD_PSP`) only gets its special "pop the frame,
+  switch to PSP, resume" behavior when executed **from an active exception** (Handler
+  mode). Executed from ordinary Thread-mode code, it's just a branch to a nonsensical
+  address. This is exactly why `scheduler_start()` — launching the very first task, not
+  returning from a real exception — can't use that trick: it sets `PSP` and
+  `CONTROL.SPSEL` by hand and jumps to the task's entry point directly instead.
+- **Race window in `scheduler_start()`**: every *later* switch is protected from SysTick
+  racing PendSV by the two sharing the same (lowest) priority — equal-priority exceptions
+  never nest, so a switch already in progress always finishes first. The one-time
+  bootstrap in `scheduler_start()` isn't itself an exception handler, so it has no such
+  protection; it masks interrupts (`cpsid i`) for the few instructions where `PSP` is set
+  but `CONTROL.SPSEL` isn't yet (or vice versa), re-enabling them (`cpsie i`) only once
+  both are consistent.
+- **No FPU context is saved or restored.** Correct only as long as no task uses floating
+  point — nothing in Bok OS does yet. If that changes, this needs updating to handle lazy
+  FP stacking (`EXC_RETURN` bit 4) before any task touches a `float`.
+
 ## CMSIS vendoring
 
 Bok OS writes its own startup code and drivers, but re-deriving every peripheral register

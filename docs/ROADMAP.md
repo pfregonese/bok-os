@@ -79,12 +79,29 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       pull-down/active-high). EXTI interrupt-driven version not yet done — polling only.
 
 ## Milestone 3 — Kernel core
-- [ ] Simple heap (free-list or bump allocator sized to what SRAM1 actually has left after
-      stack/BSS).
-- [ ] Cooperative scheduler (explicit yield) — ship this before attempting preemption.
-- [ ] Preemptive scheduler: SysTick-driven, PendSV context switch, per-task stacks.
+- [x] Simple heap written: bump allocator (`kernel/heap.c`), not a free-list — deliberate
+      for now, see `include/heap.h`'s comment for why and when that should change.
+      `_sheap`/`_eheap` come from `boot/linker.ld`, sized to whatever's actually left in
+      RAM1 after `.data`/`.bss` and the stack reserve, with a hard `ASSERT()` (not just a
+      linker warning) if that doesn't fit. **Not yet confirmed on real hardware.**
+- [x] Cooperative scheduler written (`kernel/task.c`): per-task stacks, round-robin,
+      explicit `yield()`. **Not yet confirmed on real hardware.**
+- [x] Preemptive scheduler written: SysTick-driven (`scheduler_tick()`, hooked into
+      `kernel/systick.c`'s `SysTick_Handler`), real PendSV context switch with hand-rolled
+      Cortex-M4 register save/restore — see docs/HARDWARE.md's dedicated section for the
+      exception-frame/EXC_RETURN research this needed. One context-switch routine is
+      shared by task launch, cooperative yield, and preemptive ticks alike, rather than
+      three separate mechanisms. **Not yet confirmed on real hardware** — this is the
+      highest-risk code in the project so far (hand-written exception-level assembly);
+      budget real attention for the first hardware test, don't just glance at it.
 - [ ] Minimal syscall/trap boundary if user/kernel separation is wanted (optional — a
-      single-privilege-level kernel is a legitimate design choice for a hobby OS too).
+      single-privilege-level kernel is a legitimate design choice for a hobby OS too,
+      and still the plan for now).
+- Demo in `kernel/main.c`: two tasks running concurrently — one pulses the vibration
+  motor and explicitly calls `yield()` while waiting, the other redraws a live counter on
+  the display in a tight loop that deliberately *never* yields. With preemption enabled,
+  both should keep running regardless; the vibro task's pulse surviving despite the other
+  task never yielding is the actual proof preemption works, not just "nothing crashed."
 
 ## Milestone 4 — Storage
 - [ ] SD card driver in SPI mode (command set, response parsing, block read/write).

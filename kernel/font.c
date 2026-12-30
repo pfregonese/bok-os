@@ -2,10 +2,10 @@
  * Original 5x7 bitmap font -- hand-designed, not copied from any existing font table.
  * Each glyph is 7 bytes, one per row, read top-to-bottom; within a byte, bit4 is the
  * leftmost column and bit0 the rightmost, so a row literally reads left-to-right as
- * written. Deliberately small right now: just enough letters for "BOK OS" and
- * "HELLO WORLD" (B D E H K L O R S W + space) -- more glyphs get added here as Bok OS
- * actually needs to render more text, rather than front-loading a full alphabet nothing
- * uses yet.
+ * written. Deliberately small right now: the letters for "BOK OS" / "HELLO WORLD"
+ * (B D E H K L O R S W + space) plus digits 0-9 for the Milestone 3 scheduler demo's live
+ * counter -- more glyphs get added here as Bok OS actually needs to render more text,
+ * rather than front-loading a full alphabet nothing uses yet.
  *
  * Every glyph was drawn as a 7-row x 5-column grid first (# = on, . = off) and the hex
  * below is a direct transcription of that grid, not computed indirectly -- e.g. 'B' row 0
@@ -44,6 +44,26 @@ static const Glyph GLYPHS[] = {
     {'S', {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E}},
     /* W: #...#  #...#  #...#  #.#.#  ##.##  #...#  #...# */
     {'W', {0x11, 0x11, 0x11, 0x15, 0x1B, 0x11, 0x11}},
+    /* 0: .###.  #...#  #...#  #...#  #...#  #...#  .###. */
+    {'0', {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}},
+    /* 1: ..#..  .##..  ..#..  ..#..  ..#..  ..#..  .###. */
+    {'1', {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E}},
+    /* 2: .###.  #...#  ....#  ...#.  ..#..  .#...  ##### */
+    {'2', {0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F}},
+    /* 3: .###.  #...#  ....#  ..##.  ....#  #...#  .###. */
+    {'3', {0x0E, 0x11, 0x01, 0x06, 0x01, 0x11, 0x0E}},
+    /* 4: ...#.  ..##.  .#.#.  #..#.  #####  ...#.  ...#. */
+    {'4', {0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02}},
+    /* 5: #####  #....  #....  ####.  ....#  #...#  .###. */
+    {'5', {0x1F, 0x10, 0x10, 0x1E, 0x01, 0x11, 0x0E}},
+    /* 6: ..##.  .#...  #....  ####.  #...#  #...#  .###. */
+    {'6', {0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E}},
+    /* 7: #####  ....#  ...#.  ..#..  .#...  .#...  .#... */
+    {'7', {0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08}},
+    /* 8: .###.  #...#  #...#  .###.  #...#  #...#  .###. */
+    {'8', {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E}},
+    /* 9: .###.  #...#  #...#  .####  ....#  ...#.  .##.. */
+    {'9', {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C}},
 };
 
 #define GLYPH_COUNT (sizeof(GLYPHS) / sizeof(GLYPHS[0]))

@@ -67,12 +67,17 @@ SECTIONS
     _ebss = .;
   } > RAM1
 
-  ._user_heap_stack :
-  {
-    . = ALIGN(8);
-    . = . + _min_stack_size;
-    . = ALIGN(8);
-  } > RAM1
+  /* Heap: everything left in RAM1 between the end of .bss and the reserved stack region
+   * at the top. _sheap/_eheap are consumed by kernel/heap.c's allocator -- see
+   * docs/HARDWARE.md's Milestone 3 section for why a bump allocator, not a free-list, is
+   * what's actually implemented against these symbols right now. */
+  . = ALIGN(8);
+  _sheap = .;
+  _eheap = ORIGIN(RAM1) + LENGTH(RAM1) - _min_stack_size;
+
+  /* GNU ld only *warns* on a location counter moving backwards -- that's not the hard
+   * failure our safety property depends on, so assert it explicitly instead. */
+  ASSERT(_eheap > _sheap, "Not enough RAM1 left for heap + stack reserve -- .data/.bss grew too large")
 
   /DISCARD/ :
   {
