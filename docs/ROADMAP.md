@@ -245,10 +245,14 @@ you actually navigate and use.
       *and* clearer than the boot sequence every milestone up to now used.
       Builds clean; **not yet confirmed on real hardware** — awaiting a flash + full
       power cycle + actual button-driven navigation through every screen.
-- [ ] Still ahead: a loading/transition animation between screens (currently an instant
-      cut), a battery/clock status element in menu screens (no RTC or battery-ADC
-      driver exists yet to back it with real data — not faked in the meantime), and a
-      scrollable (not just first-4-entries) Files browser.
+- [x] Wipe transition (`kernel/screen.c`): a quick left-to-right wipe-to-black (~70ms)
+      runs on every screen_push()/screen_pop(), covering the outgoing screen before the
+      incoming one draws — navigation reads as an intentional transition, not an
+      instant cut. Also makes the boot sequence's hand-off from the system-check
+      screen into the main menu itself a transition, not a jump cut.
+- [ ] Still ahead: a battery/clock status element in menu screens (no RTC or
+      battery-ADC driver exists yet to back it with real data — not faked in the
+      meantime), and a scrollable (not just first-4-entries) Files browser.
 
 ## Explicitly deferred / stretch goals
 - BLE via the M0+ radio core's IPCC protocol (ST's AN5289 documents the mailbox interface).
