@@ -26,7 +26,7 @@ Sources:
 
 | Function     | Chip        | Bus | Notes |
 |--------------|-------------|-----|-------|
-| Display      | ST7567, 128x64, 1.4" | SPI2 ("bus D") | Confirmed. |
+| Display      | ST7567, 128x64, 1.4" | SPI2 ("bus D") | Confirmed. Driver written (`kernel/display.c`) — see dedicated section below for init sequence/timing sourcing. |
 | Sub-GHz      | CC1101      | SPI1 ("bus R") | TI chip, fully public datasheet, realistic to drive from scratch. On its own bus, separate from display/NFC/SD. |
 | NFC          | ST25R3916   | SPI2 ("bus D") | Public datasheet exists but the ISO14443 stack on top of it is the hardest driver in this project. |
 | SD card      | —           | SPI2 ("bus D") | SD SPI-mode command set is public and simple relative to SDIO. |
@@ -61,6 +61,35 @@ allows: pin mappings and AF numbers are a fact about the board, not driver logic
 notification LED and display backlight are driven through an LP5562 I2C LED driver chip,
 not a plain GPIO — more involved than Milestone 1 needs, deferred to whenever Bok OS gets
 an I2C driver.
+
+## Display bring-up (ST7567, confirmed against real init code — not a generic datasheet guess)
+
+A generic ST7567 datasheet describes a *range* of valid bias/regulation-ratio/contrast
+settings — the specific values that work depend on the physical LCD glass, not just the
+controller chip. Confirmed instead against the official firmware's actual display bring-up
+code (`lib/u8g2/u8g2_glue.c`, `lib/u8g2/u8x8_display.c`, `lib/u8g2/csrc/u8x8_cad.c` — read
+as hardware-fact reference, same boundary as the pin map above; `kernel/display.c`'s driver
+code itself is original):
+
+- **Reset**: active-low, two 1ms phases (high→low→high, 1ms each), then 1ms settle before
+  sending any command.
+- **SPI**: mode 0 (CPOL=0, CPHA=0), ~4MHz (confirmed as the reference clock target; Bok OS
+  derives it as APB1(64MHz)/16).
+- **Init command sequence**: software reset → bias 1/9 → seg direction normal → COM
+  direction reversed → start line 0 → regulation ratio → set EV (contrast, 2-byte "command"
+  — both bytes go out with DC=0, confirmed from `u8x8_cad_001`, not DC=1 like pixel data) →
+  power control (booster+regulator+follower on).
+- **Easy-to-miss gotcha**: that init sequence alone leaves the display powered but **off**.
+  Turning it on is a separate step (`ALL_PIXEL_ON` normal + `ON_OFF|1`) that the reference
+  calls "power save off" — a plausible dead-end if you stop at a generic datasheet's init
+  table and never noticed the real driver sends more than that.
+- **Contrast/regulation-ratio are glass-calibrated per hardware revision** — the official
+  firmware branches on a hardware-version read Bok OS doesn't have (`CONTRAST_MGG=28,
+  RR=6` vs `CONTRAST_ERC=32, RR=5`). Bok OS fixes on the ERC pair as a starting point.
+  If the picture looks too light/dark on real hardware, re-sending `SET_EV` with a
+  different contrast byte is cheap to try live.
+- **Framebuffer**: 8 pages × 128 columns, bit 0 = top row of each page's 8 pixels — the
+  standard orientation for this controller family.
 
 ## CMSIS vendoring
 

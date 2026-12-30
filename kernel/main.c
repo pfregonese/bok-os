@@ -1,8 +1,9 @@
 /*
  * Bok OS entry point.
  *
- * Milestone 1 (clock, GPIO, SysTick) plus a first slice of Milestone 2 (buttons, debug
- * UART) -- display is still the big remaining Milestone 2 item.
+ * Milestone 1 (clock, GPIO, SysTick) confirmed on real hardware, plus Milestone 2's
+ * buttons/UART/display all written now -- display is the one piece not yet confirmed on
+ * a real screen (everything else in this file already was, see below).
  *
  * Confirmed on real hardware (2026-12-30): flashed via USB DFU, buttons correctly mirror
  * onto the vibration motor -- proves the boot chain, clock_init()'s full HSE->PLL
@@ -25,6 +26,7 @@
  */
 
 #include "buttons.h"
+#include "display.h"
 #include "gpio.h"
 #include "systick.h"
 #include "usart.h"
@@ -33,14 +35,32 @@ void clock_init(void);
 
 static const GpioPin VIBRO = {GPIOA, 8};
 
+/* Border + four corner squares: touches every page (all 8) and both edge columns, so a
+ * blank or garbled screen is immediately obvious rather than looking "close enough." */
+static void draw_test_pattern(void) {
+  display_clear();
+  display_fill_rect(0, 0, DISPLAY_WIDTH, 1, true);
+  display_fill_rect(0, DISPLAY_HEIGHT - 1, DISPLAY_WIDTH, 1, true);
+  display_fill_rect(0, 0, 1, DISPLAY_HEIGHT, true);
+  display_fill_rect(DISPLAY_WIDTH - 1, 0, 1, DISPLAY_HEIGHT, true);
+  display_fill_rect(0, 0, 10, 10, true);
+  display_fill_rect(DISPLAY_WIDTH - 10, 0, 10, 10, true);
+  display_fill_rect(0, DISPLAY_HEIGHT - 10, 10, 10, true);
+  display_fill_rect(DISPLAY_WIDTH - 10, DISPLAY_HEIGHT - 10, 10, 10, true);
+  display_flush();
+}
+
 int main(void) {
   clock_init();
   systick_init();
   usart1_init();
   buttons_init();
   gpio_init_output(&VIBRO);
+  display_init();
 
-  usart1_puts("Bok OS: boot chain + clock + buttons + UART up.\r\n");
+  usart1_puts("Bok OS: boot chain + clock + buttons + UART + display up.\r\n");
+
+  draw_test_pattern();
 
   /* Unambiguous one-shot SysTick/clock check: see file comment above. */
   gpio_set(&VIBRO);

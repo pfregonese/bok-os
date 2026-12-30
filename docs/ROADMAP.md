@@ -58,9 +58,15 @@ before moving to the next. No milestone is "done" until it survives a power cycl
 ## Milestone 2 — Can see, can talk
 - [x] UART debug console on USART1 (PB6/PB7, the pins broken out on the GPIO header) — this
       becomes the primary debugging tool for everything after this point.
-- [ ] Display driver: SPI init + the LCD controller's init sequence, framebuffer, basic
-      bitmap/text blit. Controller confirmed as ST7567 (128x64, 1.4") — init sequence and
-      SPI driver itself not yet written.
+- [x] Display driver written: SPI2 init (`kernel/spi.c`), ST7567 init sequence + framebuffer
+      + `display_set_pixel`/`display_fill_rect`/`display_flush` (`kernel/display.c`). Init
+      timing, SPI mode, and command sequence confirmed against the official firmware's own
+      display bring-up code — see docs/HARDWARE.md's dedicated section. **Not yet confirmed
+      on a real screen** — compiles clean, hasn't been flashed yet. Still missing: a
+      character font / text rendering (deliberately deferred rather than rushed — a font
+      table is a separate, isolated piece of work that deserves its own careful pass, not
+      an afterthought bolted onto the controller bring-up). Current proof-of-life is a
+      border + four corner squares test pattern, not text.
 - [x] Buttons: GPIO polling, pull/inversion per button confirmed against the official
       firmware rather than assumed (Up/Down/Left/Right/Back are pull-up/active-low, OK is
       pull-down/active-high). EXTI interrupt-driven version not yet done — polling only.
