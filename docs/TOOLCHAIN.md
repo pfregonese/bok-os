@@ -1,5 +1,21 @@
 # Toolchain setup
 
+## Gotcha: power-cycle fully every so often during a long flash/test session
+
+Confirmed the hard way (2026-12-30): after many consecutive DFU reflashes without ever
+fully power-cycling the device, a previously-confirmed-working build started buzzing the
+vibration motor nonstop, immediately, with zero pattern. Re-flashing the *exact same*
+binary that had already worked perfectly reproduced it identically — ruling out a code
+bug. A full power cycle (unplug USB, hold BACK alone for 30s per the "Hardware Power
+Reset" combo in Flipper's own `documentation/KeyCombo.md`, then replug) fixed it
+immediately; the same proven-good binary went straight back to working correctly.
+
+Takeaway: `dfu-util`'s `:leave` only does a CPU-level reset, not a true power-on reset.
+Something analog (most likely in the motor driver circuit, possibly a GPIO-adjacent latch)
+can apparently accumulate a bad state across many soft resets that only a real power cycle
+clears. If something that was previously working suddenly isn't, and the firmware hasn't
+meaningfully changed, try a full power cycle before assuming it's a code regression.
+
 ## Install
 
 ```
