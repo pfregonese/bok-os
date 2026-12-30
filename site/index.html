@@ -215,6 +215,36 @@
   p { color: var(--paper); max-width: 68ch; }
   p.dim { color: var(--paper-dim); }
 
+  /* ---------- honest comparison table ---------- */
+  .compare {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  .compare th {
+    text-align: left;
+    font-family: var(--mono-display);
+    font-weight: 700;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    color: var(--amber);
+  }
+  .compare td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+    color: var(--paper);
+  }
+  .compare tr:last-child td { border-bottom: none; }
+  .compare td.dim-col { color: var(--paper-dim); }
+  .compare td:first-child {
+    color: var(--paper-dim);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
   .quote {
     font-family: var(--serif-accent);
     font-style: italic;
@@ -508,11 +538,44 @@
     </div>
   </section>
 
+  <section>
+    <div class="eyebrow">honest-diff</div>
+    <h2>Bok OS vs. Momentum — not a feature race</h2>
+    <p class="dim">
+      Momentum is a mature, actively-maintained community firmware with years of
+      contributor hours behind it — asset packs, multiple menu themes, a control-center
+      overlay, a large app ecosystem. Bok OS does not out-feature that, and isn't trying
+      to; see <code>docs/ROADMAP.md</code>'s own non-goals. What follows is a genuine
+      comparison, not a scoreboard where Bok OS wins every row — pick whichever one
+      actually matches what you want from a Flipper.
+    </p>
+    <div class="term">
+      <div class="term-bar"><span class="term-dot"></span><span class="term-title">bok-os % diff --side-by-side</span></div>
+      <div class="term-body" style="padding: 0;">
+        <table class="compare">
+          <tr><th></th><th>Momentum</th><th>Bok OS</th></tr>
+          <tr><td>Origin</td><td class="dim-col">Fork of the official firmware — FreeRTOS, Furi HAL, the full stock app stack underneath</td><td>Every line from scratch — own boot code, own scheduler, own drivers, no RTOS, no vendored app logic</td></tr>
+          <tr><td>Maturity</td><td class="dim-col">Years of contributors, thousands of real users, extensively battle-tested</td><td>Built across a couple of days, confirmed milestone by milestone on one real device as it went</td></tr>
+          <tr><td>Features</td><td class="dim-col">Asset packs, 9 menu layout styles, a quick-toggle control center, a large third-party app catalog</td><td>Six apps, each backed by a driver that talks to real silicon directly — depth over breadth, for now</td></tr>
+          <tr><td>Abstraction</td><td class="dim-col">Button press → Furi HAL → RTOS scheduler → app layer</td><td>Button press → GPIO register read, full stop</td></tr>
+          <tr><td>Hardware facts</td><td class="dim-col">Inherited from the official firmware's own driver implementations</td><td>Every register, protocol byte, and SPI mode traced to its actual datasheet or the official firmware's pin maps — documented in <code>docs/HARDWARE.md</code>, including the mistakes caught along the way</td></tr>
+          <tr><td>Verification</td><td class="dim-col">Continuous real-world use across a large install base</td><td>Each milestone confirmed on one real device before the next is built on top — no step skipped, nothing claimed working that wasn't actually flashed and checked</td></tr>
+        </table>
+      </div>
+    </div>
+    <p class="dim" style="margin-top: 16px;">
+      If what you want is a feature-complete daily driver with a decade of polish behind
+      it, that's Momentum, honestly. If what you want is to watch — or build — an OS
+      come together one real register write at a time, with nothing borrowed and nothing
+      hidden, that's what this is for.
+    </p>
+  </section>
+
   <footer>
     <div class="term">
       <div class="term-bar"><span class="term-dot"></span><span class="term-title">bok-os % git log -1 && git remote -v</span></div>
       <div class="term-body">
-        <div class="row"><span class="path">commit</span><span class="val">Scaffold Bok OS: boot chain, linker script, build system, roadmap</span></div>
+        <div class="row"><span class="path">status</span><span class="val">see docs/ROADMAP.md and the repo's own commit history — this page doesn't snapshot either, so it can't go stale</span></div>
         <div class="row"><span class="path">remote</span><span class="val"><a href="https://github.com/pfregonese/bok-os">github.com/pfregonese/bok-os</a></span></div>
         <div class="row"><span class="path">license</span><span class="val">MIT</span></div>
       </div>
