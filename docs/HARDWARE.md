@@ -26,23 +26,49 @@ Sources:
 
 | Function     | Chip        | Bus | Notes |
 |--------------|-------------|-----|-------|
-| Display      | SPI LCD     | SPI | Controller part number to be confirmed against the actual board/schematic before writing the init sequence — do not assume from memory. |
-| Sub-GHz      | CC1101      | SPI | TI chip, fully public datasheet, realistic to drive from scratch. |
-| NFC          | ST25R3916   | SPI | Public datasheet exists but the ISO14443 stack on top of it is the hardest driver in this project. |
-| SD card      | —           | SPI | SD SPI-mode command set is public and simple relative to SDIO. |
+| Display      | ST7567, 128x64, 1.4" | SPI2 ("bus D") | Confirmed. |
+| Sub-GHz      | CC1101      | SPI1 ("bus R") | TI chip, fully public datasheet, realistic to drive from scratch. On its own bus, separate from display/NFC/SD. |
+| NFC          | ST25R3916   | SPI2 ("bus D") | Public datasheet exists but the ISO14443 stack on top of it is the hardest driver in this project. |
+| SD card      | —           | SPI2 ("bus D") | SD SPI-mode command set is public and simple relative to SDIO. |
 | IR           | LED + photodiode | GPIO/timer | TX via timer PWM, RX via input capture. |
 | Radio (BLE)  | CPU2 (M0+) + ST closed-source stack | IPCC | Deferred — see ROADMAP.md non-goals/stretch section. |
 
-**Action item before milestone 2:** pull up the actual Flipper Zero schematic (publicly
-released by Flipper Devices) to confirm which GPIOs map to which chip-select/data/clock
-lines, and confirm the display controller part number, before writing any driver code
-against assumed pin numbers.
+### Pin map (confirmed against the official `flipperzero-firmware` source, read only as a
+pin-mapping reference — see README.md for what that boundary means)
+
+| Signal | Port/Pin | Source |
+|---|---|---|
+| HSE crystal | 32 MHz | drives SYSCLK directly on reset; Bok OS runs it through the PLL to 64MHz (`docs/ROADMAP.md`, `kernel/clock.c`) |
+| Display CS | PC11 | `furi_hal_resources.h` |
+| Display DC/DI | PB1 | `furi_hal_resources.h` |
+| Display RESET | PB0 | `furi_hal_resources.h` |
+| CC1101 (Sub-GHz) CS | PD0 | `furi_hal_resources.h` |
+| NFC (ST25R3916) CS | PE4 | `furi_hal_resources.h` |
+| SD card CS | PC12 | `furi_hal_resources.h` |
+| SPI "bus R" (radio) SCK/MISO/MOSI | PA5 / PB4 / PB5 | on **SPI1** (`furi_hal_spi_config.c`) |
+| SPI "bus D" (display/NFC/SD) SCK/MISO/MOSI | PD1 / PC2 / PB15 | on **SPI2** (`furi_hal_spi_config.c`) |
+| IR RX / TX | PA0 / PB9 | `furi_hal_resources.h` |
+| Vibro motor | PA8 | `furi_hal_resources.h` |
+| Button Up/Down/Left/Right/OK/Back | PB10 / PC6 / PB11 / PB12 / PH3 / PC13 | `furi_hal_resources.h` |
+
+All of the above were read directly out of the official firmware's source (not inferred, not
+typed from memory) — specifically `targets/f7/furi_hal/furi_hal_resources.h` and
+`furi_hal_spi_config.c` in `flipperdevices/flipperzero-firmware`. That's exactly the kind of
+reference use the README's "not a reskinned fork" boundary allows: pin mappings are a fact
+about the board, not driver logic.
 
 ## CMSIS vendoring
 
 Bok OS writes its own startup code and drivers, but re-deriving every peripheral register
-offset from the reference manual by hand is just a source of typos. Plan is to vendor ST's
-CMSIS device header package (register definitions only, BSD-3-Clause,
-`STMicroelectronics/cmsis_device_wb` on GitHub) as a git submodule under `vendor/cmsis-wb/`,
-and use only the header definitions from it — no startup files, no HAL app logic from that
-package. See `docs/TOOLCHAIN.md`.
+offset from the reference manual by hand is just a source of typos. Two packages are
+vendored as git submodules, register/bitfield definitions only — no startup files, no HAL
+app logic from either:
+
+- `vendor/cmsis-wb/` — ST's STM32WB55 device headers (`STMicroelectronics/cmsis_device_wb`,
+  BSD-3-Clause). Gives us `stm32wb55xx.h` (every peripheral's register layout and bitfields).
+- `vendor/cmsis-core/` — ARM's own generic Cortex-M4 core headers
+  (`ARM-software/CMSIS_6`, Apache-2.0). `stm32wb55xx.h` depends on this directly
+  (`core_cm4.h`) — it's ARM's own repo, not ST's redistribution of it, since that's the more
+  correct upstream to vendor from.
+
+See `docs/TOOLCHAIN.md` for the `git submodule update --init` command.

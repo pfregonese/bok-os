@@ -15,17 +15,22 @@ openocd --version
 
 ## CMSIS register headers
 
-Vendored as a git submodule (register definitions only — see docs/HARDWARE.md for why
-and what we do/don't take from it):
+Two git submodules, register definitions only — see docs/HARDWARE.md for why and what we
+do/don't take from each:
 
 ```
-git submodule update --init vendor/cmsis-wb
+git submodule update --init --recursive
 ```
 
-This pulls `STMicroelectronics/cmsis_device_wb`, BSD-3-Clause licensed. Bok OS uses only
-`vendor/cmsis-wb/Include/stm32wb55xx.h` (register/bitfield definitions) for driver work from
-Milestone 2 onward. It does not use that package's startup files, linker scripts, or any
-HAL/app-layer source — those are reimplemented from scratch (`boot/`, `kernel/`).
+- `vendor/cmsis-wb` — `STMicroelectronics/cmsis_device_wb` (BSD-3-Clause). Bok OS uses only
+  `Include/stm32wb55xx.h` (register/bitfield definitions).
+- `vendor/cmsis-core` — `ARM-software/CMSIS_6` (Apache-2.0). Bok OS uses only
+  `CMSIS/Core/Include/core_cm4.h` and its supporting headers (`cmsis_compiler.h`,
+  `cmsis_gcc.h`, `cmsis_version.h`) — the generic Cortex-M4 intrinsics/types that
+  `stm32wb55xx.h` itself depends on.
+
+Neither submodule's startup files, linker scripts, or HAL/app-layer source are used — those
+are reimplemented from scratch (`boot/`, `kernel/`).
 
 ## Build
 

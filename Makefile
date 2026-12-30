@@ -12,13 +12,13 @@ OBJCOPY := $(CROSS)-objcopy
 SIZE    := $(CROSS)-size
 GDB     := gdb-multiarch
 
-CMSIS_INC := vendor/cmsis-wb/Include
+CMSIS_INC := vendor/cmsis-wb/Include vendor/cmsis-core/CMSIS/Core/Include
 
 CPU_FLAGS := -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard
 
 CFLAGS := $(CPU_FLAGS) -std=c11 -Wall -Wextra -Werror \
           -ffreestanding -fno-common -ffunction-sections -fdata-sections \
-          -Iinclude -I$(CMSIS_INC) -MMD -MP
+          -Iinclude $(addprefix -I,$(CMSIS_INC)) -MMD -MP
 
 ASFLAGS := $(CPU_FLAGS)
 

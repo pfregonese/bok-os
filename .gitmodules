@@ -1,3 +1,6 @@
 [submodule "vendor/cmsis-wb"]
 	path = vendor/cmsis-wb
 	url = https://github.com/STMicroelectronics/cmsis_device_wb.git
+[submodule "vendor/cmsis-core"]
+	path = vendor/cmsis-core
+	url = https://github.com/ARM-software/CMSIS_6.git
