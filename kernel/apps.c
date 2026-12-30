@@ -296,7 +296,7 @@ static void files_render(void) {
     msg[j] = '\0';
     font_draw_text(3, 24, msg, 1);
   } else if (file_count == 0) {
-    font_draw_text(3, 24, "(EMPTY)", 1);
+    font_draw_text(3, 24, "EMPTY", 1);
   } else {
     for (int i = 0; i < file_count; i++) {
       font_draw_text(3, 14 + i * 9, file_names[i], 1);
