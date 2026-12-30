@@ -313,6 +313,26 @@ CC1101's, and is confirmed directly against ST's real datasheet rather than gues
   (revision) vary, so like CC1101's VERSION, the raw value is shown rather than exactly
   compared. Same role as CC1101's PARTNUM/VERSION test: confirm the chip itself is
   really on the other end of the wire before building anything harder on top.
+- **Field-on + REQA** (`nfc_field_on_iso14443a()` / `nfc_poll_for_tag()`): the chip has
+  built-in direct commands for exactly this — "NFC initial field ON" (`0xC8`, performs
+  its own RF collision-avoidance sequence and switches the field on) and "Transmit REQA"
+  (`0xC6`, generates the correct 7-bit ISO14443A short frame itself) — so this doesn't
+  need a hand-rolled bit-level frame encoder yet. Sequence, every step confirmed against
+  DS12484: write Operation control register (`0x02`) with `en`+`rx_en`+`en_fd_c0` (the
+  datasheet explicitly requires `en_fd_c<1:0>=01` "when using NFC field on commands" in
+  reader mode); poll the Main interrupt register (`0x1A`, read-clears-on-read) for the
+  oscillator-stable bit `I_osc`, since the Mode register can only be written once that's
+  set (Table 22 footnote); write Mode register (`0x03`) to select ISO14443A initiator
+  mode; issue field-on; issue Transmit REQA; poll Main interrupt register again for
+  `I_rxe` (end of receive); if set, FIFO status register 1 (`0x1E`) gives the exact
+  byte count to read back out of the FIFO (mode byte `0x9F`).
+  **Known real limitation, not hidden**: no TX-driver/regulator analog calibration is
+  done here — the official firmware loads an extensive board-matched analog
+  configuration table to do that, a meaningfully bigger undertaking deferred to a later
+  slice. This first attempt runs on the chip's reset-default analog settings, so the
+  field it produces may be weaker than a properly tuned one; a real tag may need to be
+  held very close (or might not respond at all yet) even though the digital sequence
+  above is correct.
 
 ## CMSIS vendoring
 

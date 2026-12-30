@@ -374,6 +374,40 @@ static void nfc_self_test(void) {
   draw_status_line(msg);
 }
 
+/* Milestone 5's NFC second slice: turn on a real RF field in ISO14443A reader mode and
+ * send a real REQA, using the chip's own built-in direct commands rather than hand-built
+ * short frames. No antenna/TX-driver calibration is done yet (see include/nfc.h), so this
+ * may need a tag held very close to actually respond -- a real limitation, not hidden. */
+static void nfc_tag_poll_test(void) {
+  if (!nfc_field_on_iso14443a()) {
+    draw_status_line("NFC OSC FAIL");
+    return;
+  }
+
+  uint8_t atqa[8];
+  uint8_t len = 0;
+  bool found = nfc_poll_for_tag(atqa, &len);
+
+  if (!found) {
+    draw_status_line("NFC NO TAG");
+    return;
+  }
+
+  char msg[16];
+  char num[10];
+  int j = 0;
+  const char *prefix = "ATQA ";
+  for (int i = 0; prefix[i]; i++) {
+    msg[j++] = prefix[i];
+  }
+  u32_to_str(atqa[0], num);
+  for (int i = 0; num[i]; i++) {
+    msg[j++] = num[i];
+  }
+  msg[j] = '\0';
+  draw_status_line(msg);
+}
+
 static void task_vibro_pulse(void) {
   for (;;) {
     gpio_set(&VIBRO);
@@ -442,8 +476,11 @@ int main(void) {
   delay_ms(3000);
 
   nfc_self_test();
+  delay_ms(3000);
+
+  nfc_tag_poll_test();
   /* task_screen_counter (below) redraws this same screen row once the scheduler starts --
-   * pause here so the NFC test result is actually readable before that happens. */
+   * pause here so the NFC tag-poll result is actually readable before that happens. */
   delay_ms(3000);
 
   task_create(task_vibro_pulse, 512);

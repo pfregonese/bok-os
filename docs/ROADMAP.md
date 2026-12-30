@@ -190,9 +190,18 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       **Confirmed on real hardware (2026-12-30)**: screen reads "NFC ID 42" — 42
       decimal is 0x2A, the *exact* documented default IC_IDENTITY value for a real
       ST25R3916 revision 3.1 chip (DS12484 Table 117), not just a family-code match.
-      First-flash success, no debugging needed. Remaining for this driver: field
-      detection/anticollision and an actual ISO14443-A select/read sequence — this
-      slice only proves the chip is alive and talking.
+      First-flash success, no debugging needed.
+      Second slice written: real field-on (`nfc_field_on_iso14443a()`, the chip's own
+      "NFC initial field ON" + ISO14443A reader-mode setup, every register/bit
+      confirmed against DS12484) and a real "Transmit REQA" + FIFO-read-the-response
+      sequence (`nfc_poll_for_tag()`). Builds clean; **not yet confirmed on real
+      hardware** — awaiting a flash + full power cycle + (ideally) a real ISO14443-A
+      tag/card held close to the Flipper's NFC antenna during the test window. Honest
+      caveat already documented in docs/HARDWARE.md: no antenna/TX-driver calibration
+      is done yet, so the field may be too weak to detect a tag even if the sequence
+      itself is correct — that calibration is real follow-up work, not assumed done.
+      Remaining for this driver: that calibration, and the actual anticollision/select
+      sequence to read a real UID.
 - [ ] USB device mode (CDC-ACM for a serial console over USB is the realistic first target;
       DFU-style custom bootloader is a later, separate project).
 
