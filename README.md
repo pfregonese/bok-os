@@ -50,4 +50,4 @@ docs/       hardware notes, roadmap, toolchain setup
 
 ## License
 
-TBD — pick one before this repo goes public.
+MIT — see [`LICENSE`](LICENSE).
