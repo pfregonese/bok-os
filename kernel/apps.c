@@ -89,10 +89,10 @@ static void subghz_render(void) {
 
   int dbm = cc1101_read_rssi_dbm();
 
-  char msg[16];
+  char msg[32];
   int j = 0;
   append(msg, &j, "RSSI ");
-  char num[10];
+  char num[12];
   i32_to_str((int32_t)dbm, num);
   append(msg, &j, num);
   msg[j] = '\0';
@@ -156,10 +156,10 @@ static void ir_render(void) {
   display_clear();
   draw_title_bar("INFRARED", &ICON_IR);
 
-  char msg[16];
+  char msg[32];
   int j = 0;
   append(msg, &j, "EDGES/S ");
-  char num[10];
+  char num[12];
   u32_to_str(ir_edges_per_sec, num);
   append(msg, &j, num);
   msg[j] = '\0';
@@ -228,7 +228,7 @@ static void nfc_on_button(Button button) {
     int j = 0;
     if (found) {
       append(nfc_result, &j, "ATQA ");
-      char num[10];
+      char num[12];
       u32_to_str(atqa[0], num);
       append(nfc_result, &j, num);
     } else {
@@ -311,10 +311,10 @@ static void files_render(void) {
   if (!sd_is_present()) {
     font_draw_text(3, 24, "NO SD CARD", 1);
   } else if (!sd_ok) {
-    char msg[16];
+    char msg[32];
     int j = 0;
     append(msg, &j, "MOUNT FAIL ");
-    char num[10];
+    char num[12];
     u32_to_str((uint32_t)files_mount_result, num);
     append(msg, &j, num);
     msg[j] = '\0';
@@ -358,10 +358,10 @@ static void settings_render(void) {
   display_clear();
   draw_title_bar("SETTINGS", &ICON_SETTINGS);
 
-  char msg[16];
+  char msg[32];
   int j = 0;
   append(msg, &j, "CONTRAST ");
-  char num[10];
+  char num[12];
   u32_to_str(settings_contrast, num);
   append(msg, &j, num);
   msg[j] = '\0';
