@@ -19,10 +19,15 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       the full 1MB: the device's own option bytes (`SFSA=0xD7`) confirmed the non-secure/
       secure boundary sits at exactly `0x080D7000` — the wireless-stack region beyond that
       is walled off from the bootloader by hardware, independent of RDP level, and was never
-      going to be touched by Bok OS's own flash claim anyway. **Still needs a copy stored
-      somewhere other than this one machine** — not done yet.
-- [ ] Confirm the dump is restorable (reflash it, confirm the stock OS still boots) before
-      ever flashing custom code.
+      going to be touched by Bok OS's own flash claim anyway.
+- [x] Copy stored off this machine too (`~/backups/bok-os/`, picked up by the existing
+      nightly Pi pull — see `reference_pf_server_scripts_secrets`-adjacent infra, not
+      specific to this project).
+- [ ] **Not actually done, despite the ordering above implying it was:** confirm the dump
+      restores a working stock boot. Bok OS got flashed (2026-12-30) before this step ever
+      ran — the backup's bytes were verified valid, but the *restore path* itself is still
+      unverified. Worth doing now, deliberately, rather than discovering it doesn't work
+      under worse circumstances later.
 
 ## Milestone 1 — It's alive
 - [x] Vendor CMSIS device headers for STM32WB55 (register definitions only — no HAL app code).
@@ -34,9 +39,16 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       public tech specs and the actual Flipper firmware's own `furi_hal_clock.c`) rather than
       assumed; 64MHz PLL config matches that same reference source exactly.
 - [x] GPIO driver + vibration motor (PA8) wired up as the observable output.
-- [x] SysTick running at 1kHz via CMSIS's own `SysTick_Config()`.
-- [ ] **Still unverified: none of this has touched real hardware yet.** Written and
-      compiles clean in CI on a real `arm-none-eabi-gcc` — that's it so far.
+- [x] **Confirmed on real hardware (2026-12-30):** flashed via USB DFU, device buzzes the
+      vibration motor correctly when buttons are pressed/released. For the chip to get that
+      far at all, the vector table, reset handler, and `clock_init()`'s full HSE→PLL
+      sequence all had to complete without hanging — this is real confirmation, not just
+      "it compiles."
+- [x] SysTick running at 1kHz via CMSIS's own `SysTick_Config()` — written, compiles, but
+      **its exact frequency is not independently confirmed yet.** The button test proves
+      boot+GPIO; it doesn't prove SysTick's timing, since button response is immediate
+      regardless of clock accuracy. The UART heartbeat would prove it, but needs a
+      USB-serial adapter wired to PB6/PB7, which isn't in hand. See Milestone 2.
 
 ## Milestone 2 — Can see, can talk
 - [x] UART debug console on USART1 (PB6/PB7, the pins broken out on the GPIO header) — this
