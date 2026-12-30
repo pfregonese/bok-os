@@ -1,0 +1,631 @@
+<title>Bok OS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Spectral:ital@1&display=swap"
+  rel="stylesheet"
+/>
+<style>
+  /*
+    Single committed visual world: an amber-phosphor serial console, circa a late-80s
+    debug terminal, rendered as a scrolling boot log. There is no "light mode" amber CRT —
+    the dark ground IS the subject, so colors are painted explicitly rather than token-
+    switched between themes. See artifact-design notes: deliberate single-theme commit.
+  */
+  :root {
+    --bg: #0c0f0b;
+    --bg-raised: #11150f;
+    --bg-sunken: #080a07;
+    --amber: #ffb400;
+    --amber-dim: #8a6a1f;
+    --amber-glow: rgba(255, 180, 0, 0.35);
+    --green: #5a9463;
+    --green-dim: #35472f;
+    --red: #d1554e;
+    --red-dim: #4a2622;
+    --paper: #eee8d6;
+    --paper-dim: #9c9682;
+    --line: #2c3024;
+    --mono-display: "JetBrains Mono", "Courier New", monospace;
+    --mono-body: "IBM Plex Mono", "Courier New", monospace;
+    --serif-accent: "Spectral", Georgia, serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { background: var(--bg); }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    background-image:
+      radial-gradient(circle at 1px 1px, rgba(255, 180, 0, 0.07) 1px, transparent 0);
+    background-size: 28px 28px;
+    color: var(--paper);
+    font-family: var(--mono-body);
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+
+  /* scanlines, static and faint — texture, not a flashing effect */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 50;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.14) 0px,
+      rgba(0, 0, 0, 0.14) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    mix-blend-mode: multiply;
+    opacity: 0.5;
+  }
+
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 51;
+    box-shadow: inset 0 0 180px rgba(0, 0, 0, 0.75);
+  }
+
+  .wrap {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 0 24px 120px;
+  }
+
+  a { color: var(--amber); }
+
+  ::selection { background: var(--amber-dim); color: var(--bg-sunken); }
+
+  /* ---------- terminal window chrome, reused everywhere ---------- */
+  .term {
+    background: var(--bg-raised);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 18px 40px -20px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+  }
+
+  .term-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    background: var(--bg-sunken);
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--paper-dim);
+    letter-spacing: 0.03em;
+  }
+
+  .term-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--line);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .term-title { margin-left: 6px; }
+
+  .term-body { padding: 20px 22px; }
+
+  /* ---------- hero ---------- */
+  .hero { padding: 64px 0 56px; }
+
+  .boot-log {
+    font-size: 13px;
+    line-height: 1.8;
+    min-height: 168px;
+    white-space: pre-wrap;
+    color: var(--green);
+  }
+  .boot-log .path { color: var(--paper-dim); }
+  .boot-log .ok { color: var(--amber); }
+  .cursor {
+    display: inline-block;
+    width: 8px;
+    height: 15px;
+    background: var(--amber);
+    box-shadow: 0 0 8px var(--amber-glow);
+    vertical-align: -2px;
+    animation: blink 1s step-end infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .wordmark {
+    margin: 36px 0 10px;
+    font-family: var(--mono-display);
+    font-weight: 800;
+    font-size: clamp(48px, 10vw, 92px);
+    letter-spacing: -0.02em;
+    color: var(--amber);
+    text-shadow: 0 0 28px var(--amber-glow), 0 0 2px var(--amber-glow);
+    text-wrap: balance;
+    opacity: 0;
+  }
+
+  .tagline {
+    max-width: 62ch;
+    font-size: 17px;
+    color: var(--paper);
+    opacity: 0;
+  }
+  .tagline b { color: var(--amber); font-weight: 600; }
+
+  .reveal-in {
+    animation: reveal-in 0.7s ease forwards;
+  }
+  @keyframes reveal-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .badges { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; opacity: 0; }
+  .badge {
+    font-family: var(--mono-body);
+    font-size: 12.5px;
+    color: var(--paper-dim);
+    border: 1px solid var(--line);
+    background: var(--bg-sunken);
+    border-radius: 3px;
+    padding: 6px 10px;
+  }
+  .badge b { color: var(--paper); font-weight: 600; }
+
+  /* ---------- section scaffolding ---------- */
+  section { margin-top: 56px; }
+
+  .eyebrow {
+    font-family: var(--mono-body);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--amber-dim);
+    margin-bottom: 10px;
+  }
+
+  h2 {
+    font-family: var(--mono-display);
+    font-weight: 700;
+    font-size: 26px;
+    color: var(--paper);
+    margin: 0 0 18px;
+    text-wrap: balance;
+  }
+
+  p { color: var(--paper); max-width: 68ch; }
+  p.dim { color: var(--paper-dim); }
+
+  .quote {
+    font-family: var(--serif-accent);
+    font-style: italic;
+    color: var(--paper-dim);
+    border-left: 2px solid var(--amber-dim);
+    padding: 2px 0 2px 16px;
+    margin: 18px 0;
+    font-size: 15px;
+    max-width: 58ch;
+  }
+
+  /* ---------- twin panes (about) ---------- */
+  .panes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+  @media (max-width: 680px) {
+    .panes { grid-template-columns: 1fr; }
+  }
+  .panes ul { margin: 0; padding-left: 0; list-style: none; }
+  .panes li {
+    font-size: 14px;
+    padding: 7px 0;
+    border-bottom: 1px dashed var(--line);
+    color: var(--paper);
+  }
+  .panes li:last-child { border-bottom: none; }
+  .panes .mark-own { color: var(--green); margin-right: 8px; }
+  .panes .mark-other { color: var(--paper-dim); margin-right: 8px; }
+
+  /* ---------- memory map ---------- */
+  .memmap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .mem-row {
+    display: grid;
+    grid-template-columns: 110px 1fr 150px;
+    align-items: center;
+    gap: 12px;
+  }
+  @media (max-width: 560px) {
+    .mem-row { grid-template-columns: 90px 1fr; }
+    .mem-size { display: none; }
+  }
+  .mem-label { color: var(--paper-dim); text-align: right; }
+  .mem-bar {
+    height: 26px;
+    border-radius: 3px;
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .mem-fill-own { background: linear-gradient(180deg, #3f6a47, var(--green-dim)); }
+  .mem-fill-hazard {
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--red-dim),
+      var(--red-dim) 8px,
+      #2a1816 8px,
+      #2a1816 16px
+    );
+  }
+  .mem-bar span {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+    color: var(--paper);
+  }
+  .mem-fill-hazard span { color: #f0c4c1; }
+  .mem-size { text-align: right; color: var(--paper-dim); font-variant-numeric: tabular-nums; }
+
+  .legend { display: flex; gap: 20px; margin-top: 14px; font-size: 12.5px; color: var(--paper-dim); flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .swatch { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+
+  /* ---------- notice / warning block ---------- */
+  .notice {
+    border: 1px solid var(--red-dim);
+    background: linear-gradient(180deg, rgba(209, 85, 78, 0.07), transparent 40%), var(--bg-raised);
+    border-radius: 6px;
+    padding: 20px 22px;
+  }
+  .notice-head {
+    font-family: var(--mono-display);
+    font-weight: 700;
+    color: var(--red);
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    margin-bottom: 12px;
+  }
+  .notice ol { margin: 0; padding-left: 20px; }
+  .notice li { font-size: 14.5px; margin-bottom: 10px; color: var(--paper); }
+  .notice li:last-child { margin-bottom: 0; }
+  .notice b { color: var(--amber); }
+
+  /* ---------- roadmap ---------- */
+  .milestone {
+    display: grid;
+    grid-template-columns: 34px 1fr auto;
+    gap: 14px;
+    align-items: start;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line);
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  .milestone:last-child { border-bottom: none; }
+  .milestone.in-view { animation: reveal-in 0.6s ease forwards; }
+
+  .m-index {
+    font-family: var(--mono-display);
+    font-weight: 700;
+    color: var(--amber-dim);
+    font-size: 15px;
+    padding-top: 2px;
+  }
+  .m-body h3 {
+    font-family: var(--mono-display);
+    font-size: 15.5px;
+    margin: 0 0 6px;
+    color: var(--paper);
+  }
+  .m-body p { margin: 0; font-size: 13.5px; color: var(--paper-dim); max-width: 60ch; }
+
+  .chip {
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    padding: 4px 9px;
+    border-radius: 3px;
+    height: fit-content;
+    white-space: nowrap;
+    font-family: var(--mono-body);
+    font-weight: 600;
+  }
+  .chip-active { color: var(--bg-sunken); background: var(--amber); }
+  .chip-pending { color: var(--paper-dim); border: 1px solid var(--line); }
+
+  /* ---------- footer ---------- */
+  footer {
+    margin-top: 72px;
+    padding-top: 28px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--paper-dim);
+  }
+  footer .term-body { font-size: 13px; }
+  footer .row { display: flex; gap: 10px; }
+  footer .path { color: var(--amber-dim); }
+  footer .val { color: var(--paper); }
+  .fine { margin-top: 18px; font-size: 12px; color: var(--paper-dim); }
+</style>
+
+<div class="wrap">
+  <div class="hero">
+    <div class="term">
+      <div class="term-bar">
+        <span class="term-dot"></span><span class="term-dot"></span><span class="term-dot"></span>
+        <span class="term-title">ttyACM0 — bok-os bring-up session</span>
+      </div>
+      <div class="term-body">
+        <pre class="boot-log" id="bootLog"></pre>
+      </div>
+    </div>
+
+    <h1 class="wordmark" id="wordmark">BOK OS</h1>
+    <p class="tagline" id="tagline">
+      A bare-metal operating system for the <b>Flipper Zero</b>, written from scratch
+      against the STM32WB55 reference manual. No FreeRTOS underneath. No borrowed app
+      logic. Own vector table, own scheduler, own drivers — built one peripheral at a time.
+    </p>
+
+    <div class="badges" id="badges">
+      <span class="badge"><b>target</b> STM32WB55RG · Cortex-M4</span>
+      <span class="badge"><b>repo</b> local — not yet pushed</span>
+      <span class="badge"><b>milestone</b> 0 of 5 · safety net</span>
+    </div>
+  </div>
+
+  <section>
+    <div class="eyebrow">what this is, specifically</div>
+    <h2>Not a reskinned fork.</h2>
+    <p class="dim">
+      The fast path to a custom Flipper build is forking the official open-source firmware.
+      Bok OS deliberately didn't take it — the point of the project is writing the OS, not
+      rebranding one.
+    </p>
+
+    <div class="panes" style="margin-top: 22px;">
+      <div class="term">
+        <div class="term-bar"><span class="term-dot"></span><span class="term-title">bok-os % cat ABOUT</span></div>
+        <div class="term-body">
+          <ul>
+            <li><span class="mark-own">&gt;</span>own vector table &amp; reset handler</li>
+            <li><span class="mark-own">&gt;</span>own linker script &amp; memory boundaries</li>
+            <li><span class="mark-own">&gt;</span>own scheduler (cooperative → preemptive)</li>
+            <li><span class="mark-own">&gt;</span>drivers written register-by-register</li>
+            <li><span class="mark-own">&gt;</span>CMSIS used for register <i>defs</i> only</li>
+          </ul>
+        </div>
+      </div>
+      <div class="term">
+        <div class="term-bar"><span class="term-dot"></span><span class="term-title">typical-fork % cat ABOUT</span></div>
+        <div class="term-body">
+          <ul>
+            <li><span class="mark-other">&gt;</span>flipperzero-firmware, forked</li>
+            <li><span class="mark-other">&gt;</span>FreeRTOS + ST HAL underneath</li>
+            <li><span class="mark-other">&gt;</span>existing drivers reused as-is</li>
+            <li><span class="mark-other">&gt;</span>rebranded boot splash &amp; theme</li>
+            <li><span class="mark-other">&gt;</span>fast path to a flashable build</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="eyebrow">hardware.map</div>
+    <h2>STM32WB55RG — what Bok OS actually claims</h2>
+    <p class="dim">
+      The radio core (Cortex-M0+) runs ST's closed-source BLE stack and keeps part of flash
+      and all of SRAM2 for itself. Bok OS stays out of that territory entirely in v1.
+    </p>
+
+    <div class="term" style="margin-top: 18px;">
+      <div class="term-bar"><span class="term-dot"></span><span class="term-title">hardware.map — 1 MB flash · 256 KB SRAM</span></div>
+      <div class="term-body">
+        <div class="memmap">
+          <div class="mem-row">
+            <div class="mem-label">flash</div>
+            <div class="mem-bar" style="display: grid; grid-template-columns: 1fr 1fr;">
+              <div class="mem-fill-own"><span>CPU1 · Bok OS</span></div>
+              <div class="mem-fill-hazard"><span>reserved — wireless stack, boundary TBD</span></div>
+            </div>
+            <div class="mem-size">512K / 512K</div>
+          </div>
+          <div class="mem-row">
+            <div class="mem-label">sram1</div>
+            <div class="mem-bar" style="grid-template-columns: 1fr;">
+              <div class="mem-fill-own" style="width:100%"><span>CPU1 · Bok OS</span></div>
+            </div>
+            <div class="mem-size">192K</div>
+          </div>
+          <div class="mem-row">
+            <div class="mem-label">sram2a/b</div>
+            <div class="mem-bar" style="grid-template-columns: 1fr;">
+              <div class="mem-fill-hazard" style="width:100%"><span>CPU2-secured + IPCC mailbox — never mapped</span></div>
+            </div>
+            <div class="mem-size">64K</div>
+          </div>
+        </div>
+        <div class="legend">
+          <span><i class="swatch" style="background:linear-gradient(180deg,#3f6a47,var(--green-dim))"></i>claimed by Bok OS</span>
+          <span><i class="swatch" style="background:repeating-linear-gradient(-45deg,var(--red-dim),var(--red-dim) 3px,#2a1816 3px,#2a1816 6px)"></i>off-limits / unconfirmed</span>
+        </div>
+      </div>
+    </div>
+    <p class="quote">"A part of the Flash memory and of the SRAM2a and SRAM2b memories are made secure, exclusively accessible by the CPU2." — RM0434, STM32WB55 reference manual</p>
+  </section>
+
+  <section>
+    <div class="eyebrow">boot/notice</div>
+    <h2>Read before touching the linker script</h2>
+    <div class="notice">
+      <div class="notice-head">[!] HARD CONSTRAINTS — NOT SUGGESTIONS</div>
+      <ol>
+        <li><b>BLE is out of scope for v1.</b> The radio core's stack is closed-source; talking to it means implementing ST's IPCC mailbox protocol correctly or corrupting shared state.</li>
+        <li><b>Never map SRAM2a/SRAM2b.</b> Part of it is hardware-secured for CPU2 only; the rest is the IPCC shared-memory mailbox.</li>
+        <li><b>Leave flash headroom.</b> The wireless stack's real footprint depends on the installed FUS version — confirmed only once a device's flash is actually dumped.</li>
+        <li><b>Back up stock firmware before flashing anything.</b> Full SWD dump via OpenOCD, every time, before this touches real hardware.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <div class="eyebrow">roadmap.log</div>
+    <h2>Six milestones, in hardware-dependency order</h2>
+    <div class="term">
+      <div class="term-bar"><span class="term-dot"></span><span class="term-title">docs/ROADMAP.md</span></div>
+      <div class="term-body" style="padding-top: 4px; padding-bottom: 4px;">
+        <div id="milestones"></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="term">
+      <div class="term-bar"><span class="term-dot"></span><span class="term-title">bok-os % git log -1 && git remote -v</span></div>
+      <div class="term-body">
+        <div class="row"><span class="path">commit</span><span class="val">Scaffold Bok OS: boot chain, linker script, build system, roadmap</span></div>
+        <div class="row"><span class="path">remote</span><span class="val">(none — local repository only)</span></div>
+        <div class="row"><span class="path">license</span><span class="val">TBD — not yet chosen</span></div>
+      </div>
+    </div>
+    <p class="fine">Bok OS is a hobby/learning project. It is not affiliated with Flipper Devices and does not reuse flipperzero-firmware source beyond reading it as a pin-mapping reference.</p>
+  </footer>
+</div>
+
+<script>
+  (function () {
+    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    var bootLines = [
+      { t: '$ openocd -f tools/openocd/flipper.cfg -c "reset halt"', cls: "" },
+      { t: "> Info : STM32WB55RG : CPU1 (Cortex-M4) halted", cls: "ok" },
+      { t: "$ arm-none-eabi-size build/bokos.elf", cls: "" },
+      { t: "> text: 428   data: 0   bss: 24   dec: 452", cls: "ok" },
+      { t: "$ cat docs/ROADMAP.md | grep '^## '", cls: "" },
+      { t: "> Milestone 0 — Safety net", cls: "path" },
+      { t: "> Milestone 1 — It's alive", cls: "path" },
+      { t: "> Milestone 2 — Can see, can talk", cls: "path" },
+    ];
+
+    var logEl = document.getElementById("bootLog");
+    var wordmark = document.getElementById("wordmark");
+    var tagline = document.getElementById("tagline");
+    var badges = document.getElementById("badges");
+
+    function finishReveal() {
+      wordmark.classList.add("reveal-in");
+      tagline.classList.add("reveal-in");
+      tagline.style.animationDelay = "0.12s";
+      badges.classList.add("reveal-in");
+      badges.style.animationDelay = "0.24s";
+    }
+
+    if (reduced) {
+      logEl.textContent = bootLines.map(function (l) { return l.t; }).join("\n");
+      wordmark.style.opacity = 1;
+      tagline.style.opacity = 1;
+      badges.style.opacity = 1;
+    } else {
+      var li = 0, ci = 0;
+      var cursor = document.createElement("span");
+      cursor.className = "cursor";
+
+      function typeNext() {
+        if (li >= bootLines.length) {
+          logEl.appendChild(cursor);
+          finishReveal();
+          return;
+        }
+        var line = bootLines[li];
+        if (ci === 0) {
+          var span = document.createElement("span");
+          span.className = line.cls;
+          span.dataset.full = line.t;
+          logEl.appendChild(span);
+          if (li > 0) logEl.insertBefore(document.createTextNode("\n"), span);
+        }
+        var current = logEl.querySelector("span[data-full]:last-of-type");
+        ci += 2;
+        current.textContent = line.t.slice(0, ci);
+        if (ci >= line.t.length) {
+          current.removeAttribute("data-full");
+          li += 1;
+          ci = 0;
+          setTimeout(typeNext, 90);
+        } else {
+          setTimeout(typeNext, 10);
+        }
+      }
+      typeNext();
+    }
+
+    var milestones = [
+      { status: "active", title: "Milestone 0 — Safety net", body: "SWD probe, full flash dump of stock firmware, confirm it restores cleanly before any custom flash." },
+      { status: "pending", title: "Milestone 1 — It's alive", body: "CMSIS vendored, linker + startup code, HSE→PLL clock bring-up, GPIO toggle, SysTick running." },
+      { status: "pending", title: "Milestone 2 — Can see, can talk", body: "UART debug console, SPI display driver + framebuffer, buttons via GPIO then EXTI." },
+      { status: "pending", title: "Milestone 3 — Kernel core", body: "Heap allocator, cooperative scheduler first, then preemptive with PendSV context switch." },
+      { status: "pending", title: "Milestone 4 — Storage", body: "SD card in SPI mode; FatFs vendored rather than re-deriving the FAT spec from scratch." },
+      { status: "pending", title: "Milestone 5 — The actual Flipper features", body: "CC1101 Sub-GHz, IR TX/RX, ST25R3916 NFC + minimal ISO14443-A, USB CDC-ACM console." },
+    ];
+
+    var host = document.getElementById("milestones");
+    milestones.forEach(function (m, i) {
+      var row = document.createElement("div");
+      row.className = "milestone";
+      row.innerHTML =
+        '<div class="m-index">' + String(i).padStart(2, "0") + "</div>" +
+        '<div class="m-body"><h3>' + m.title + "</h3><p>" + m.body + "</p></div>" +
+        '<div class="chip ' + (m.status === "active" ? "chip-active" : "chip-pending") + '">' +
+        (m.status === "active" ? "ACTIVE" : "PENDING") + "</div>";
+      host.appendChild(row);
+    });
+
+    if (reduced) {
+      document.querySelectorAll(".milestone").forEach(function (el) {
+        el.style.opacity = 1;
+        el.style.transform = "none";
+      });
+    } else {
+      var io = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("in-view");
+              io.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.2 }
+      );
+      document.querySelectorAll(".milestone").forEach(function (el) { io.observe(el); });
+    }
+  })();
+</script>
