@@ -27,8 +27,8 @@ Sources:
 | Function     | Chip        | Bus | Notes |
 |--------------|-------------|-----|-------|
 | Display      | ST7567, 128x64, 1.4" | SPI2 ("bus D") | Confirmed. Driver written (`kernel/display.c`) — see dedicated section below for init sequence/timing sourcing. |
-| Sub-GHz      | CC1101      | SPI1 ("bus R") | TI chip, fully public datasheet, realistic to drive from scratch. On its own bus, separate from display/NFC/SD. |
-| NFC          | ST25R3916   | SPI2 ("bus D") | Public datasheet exists but the ISO14443 stack on top of it is the hardest driver in this project. |
+| Sub-GHz      | CC1101      | SPI1 ("bus R") | TI chip, fully public datasheet, realistic to drive from scratch. Shares this bus with NFC (below), not with display/SD. |
+| NFC          | ST25R3916   | SPI1 ("bus R") | **Corrected 2026-12-30** — previously documented here as SPI2/bus D, which was wrong; confirmed directly from `furi_hal_spi_config.c`'s `furi_hal_spi_bus_handle_nfc` struct (`.bus = &furi_hal_spi_bus_r`). Shares bus R with CC1101, at the same 8MHz but a *different* SPI mode (mode 2, CPHA=1 — confirmed from the `preset_2edge_low_8m` name, vs. CC1101's `preset_1edge_low_8m`/mode 0). The ISO14443 stack on top of the chip itself is still the hardest driver in this project. |
 | SD card      | —           | SPI2 ("bus D") | SD SPI-mode command set is public and simple relative to SDIO. |
 | IR           | LED + photodiode | GPIO/timer | TX via timer PWM, RX via input capture. |
 | Radio (BLE)  | CPU2 (M0+) + ST closed-source stack | IPCC | Deferred — see ROADMAP.md non-goals/stretch section. |
@@ -43,10 +43,11 @@ pin-mapping reference — see README.md for what that boundary means)
 | Display DC/DI | PB1 | `furi_hal_resources.h` |
 | Display RESET | PB0 | `furi_hal_resources.h` |
 | CC1101 (Sub-GHz) CS | PD0 | `furi_hal_resources.h` |
+| CC1101 GDO0 (interrupt/status) | PA1 | `furi_hal_resources.h` |
 | NFC (ST25R3916) CS | PE4 | `furi_hal_resources.h` |
 | SD card CS | PC12 | `furi_hal_resources.h` |
-| SPI "bus R" (radio) SCK/MISO/MOSI | PA5 / PB4 / PB5 | on **SPI1**, **AF5** (`furi_hal_spi_config.c`) |
-| SPI "bus D" (display/NFC/SD) SCK/MISO/MOSI | PD1 / PC2 / PB15 | on **SPI2**, **AF5** (`furi_hal_spi_config.c`) |
+| SPI "bus R" (CC1101 + NFC) SCK/MISO/MOSI | PA5 / PB4 / PB5 | on **SPI1**, **AF5** (`furi_hal_spi_config.c`). CC1101 is mode 0 (`preset_1edge_low_8m`), NFC is mode 2/CPHA=1 (`preset_2edge_low_8m`) — same bus, same 8MHz, different mode. |
+| SPI "bus D" (display + SD) SCK/MISO/MOSI | PD1 / PC2 / PB15 | on **SPI2**, **AF5** (`furi_hal_spi_config.c`) |
 | Debug UART TX/RX | PB6 / PB7 | **USART1**, **AF7** (`furi_hal_resources.h`, `furi_hal_serial.c`) |
 | LPUART1 (lower-power alt., unused by Bok OS v1) | — | **AF8** (`furi_hal_serial.c`) |
 | IR RX / TX | PA0 / PB9 | `furi_hal_resources.h` |
