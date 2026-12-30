@@ -207,6 +207,49 @@ before moving to the next. No milestone is "done" until it survives a power cycl
 - [ ] USB device mode (CDC-ACM for a serial console over USB is the realistic first target;
       DFU-style custom bootloader is a later, separate project).
 
+## Milestone 6 — A real GUI
+Everything up to here proved each piece of hardware works, one boot-time text line at a
+time. This milestone turns Bok OS from "a kernel that runs some tests" into something
+you actually navigate and use.
+
+- [x] Menu widget (`kernel/gui.c`/`include/gui.h`): scrollable icon+label list, title
+      bar, auto-scroll-to-keep-selection-visible, a scrollbar thumb when the list
+      doesn't fit on screen. Built on a small font upgrade (`kernel/font.c`): the full
+      A-Z/0-9 set plus menu punctuation (`: . % > < ! ? /`) — earlier milestones only
+      had whatever letters that milestone's boot message literally needed.
+      `font_draw_text_ex()`/new `icon_draw()` support an `ink` flag so a selected row
+      can be drawn light-on-dark over a solid-filled bar, not just always dark-on-light.
+- [x] Six hand-drawn 8x8 icons (`kernel/icons.c`) — one per menu item, same
+      grid-comment-above-hex-transcription discipline as the font, not generated.
+- [x] Screen stack (`kernel/screen.c`/`include/screen.h`): a fixed-depth (8), no-heap
+      stack of `Screen` (`on_enter`/`render`/`on_button`) — real "app switching" for a
+      kernel with no process model, just enough to let the main menu push into an app
+      and Back pop back out.
+- [x] Six real screens (`kernel/apps.c`): main menu, and one app each for SUB-GHZ,
+      INFRARED, NFC, FILES, SETTINGS, ABOUT. Every driver self-test from earlier in this
+      milestone got turned into a live, repeatable app instead of a one-shot boot-time
+      snapshot — the Sub-GHz screen shows RSSI updating continuously with a live signal
+      bar, not a single number; the IR screen shows a live edges/sec rate and lets OK
+      fire a real carrier blast on demand, as many times as wanted; the NFC screen lets
+      OK trigger a real field-on + REQA scan repeatedly, not just once; Files does a
+      real FatFs `f_opendir`/`f_readdir` listing of the card's root directory (new —
+      earlier milestones only ever wrote/read one fixed test file); Settings adjusts
+      real display contrast live via Left/Right, calling the same
+      `display_set_contrast()` Milestone 2 built but never exposed interactively before.
+- [x] Boot sequence rebuilt: a quick animated "frame grows in from center" wipe before
+      the familiar BOK OS/HELLO WORLD splash settles (same splash, no longer a static
+      instant draw), then a system-check screen showing all five hardware checks
+      (SD/FatFs round-trip, CC1101 + NFC chip-identity reads) at once as a checklist,
+      not six sequential screens each needing its own multi-second delay just so a
+      human had time to read it before the next one overwrote it — genuinely faster
+      *and* clearer than the boot sequence every milestone up to now used.
+      Builds clean; **not yet confirmed on real hardware** — awaiting a flash + full
+      power cycle + actual button-driven navigation through every screen.
+- [ ] Still ahead: a loading/transition animation between screens (currently an instant
+      cut), a battery/clock status element in menu screens (no RTC or battery-ADC
+      driver exists yet to back it with real data — not faked in the meantime), and a
+      scrollable (not just first-4-entries) Files browser.
+
 ## Explicitly deferred / stretch goals
 - BLE via the M0+ radio core's IPCC protocol (ST's AN5289 documents the mailbox interface).
   Only attempt after everything above is stable — a mistake here risks corrupting the radio

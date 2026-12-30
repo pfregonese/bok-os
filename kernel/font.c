@@ -2,18 +2,14 @@
  * Original 5x7 bitmap font -- hand-designed, not copied from any existing font table.
  * Each glyph is 7 bytes, one per row, read top-to-bottom; within a byte, bit4 is the
  * leftmost column and bit0 the rightmost, so a row literally reads left-to-right as
- * written. Deliberately small right now: the letters for "BOK OS" / "HELLO WORLD"
- * (B D E H K L O R S W), digits 0-9 for the Milestone 3 scheduler demo's live counter,
- * A C F I N T V Y for Milestone 4's SD test status messages, and M P for its FatFs
- * mount/open messages -- more glyphs get added here as Bok OS actually needs to render
- * more text, rather than front-loading a full alphabet nothing uses yet.
+ * written. Grew glyph-by-glyph as each milestone's status messages needed new letters;
+ * as of the GUI work, the full A-Z/0-9 set plus space and the punctuation a menu system
+ * needs (`: . % > < ! ? / -`) are all in, not just whatever one boot message needed.
  *
  * Every glyph was drawn as a 7-row x 5-column grid first (# = on, . = off) and the hex
  * below is a direct transcription of that grid, not computed indirectly -- e.g. 'B' row 0
  * is "####." -> 11110 -> 0x1E. Cross-check any glyph that looks wrong on screen against
  * its grid comment before suspecting the rendering code.
- *
- * '-' added for Milestone 5's RSSI readout (dBm values are virtually always negative).
  */
 
 #include "font.h"
@@ -93,6 +89,32 @@ static const Glyph GLYPHS[] = {
     {'G', {0x0E, 0x10, 0x10, 0x16, 0x11, 0x11, 0x0E}},
     /* Q: .###.  #...#  #...#  #...#  #.#..  #..#.  .##.# */
     {'Q', {0x0E, 0x11, 0x11, 0x11, 0x14, 0x12, 0x0D}},
+    /* J: ..###  ...#.  ...#.  ...#.  ...#.  #..#.  .##.. */
+    {'J', {0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C}},
+    /* U: #...#  #...#  #...#  #...#  #...#  #...#  .###. */
+    {'U', {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}},
+    /* X: #...#  #...#  .#.#.  ..#..  .#.#.  #...#  #...# */
+    {'X', {0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11}},
+    /* Z: #####  ....#  ...#.  ..#..  .#...  #....  ##### */
+    {'Z', {0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F}},
+    /* GUI/menu punctuation -- same 5x7 cell as the letters, drawn with the same
+     * one-pixel-stroke style. */
+    /* : */
+    {':', {0x00, 0x04, 0x00, 0x00, 0x00, 0x04, 0x00}},
+    /* . */
+    {'.', {0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00}},
+    /* % */
+    {'%', {0x11, 0x12, 0x02, 0x04, 0x08, 0x09, 0x11}},
+    /* > (selection chevron) */
+    {'>', {0x10, 0x08, 0x04, 0x02, 0x04, 0x08, 0x10}},
+    /* < (selection chevron) */
+    {'<', {0x01, 0x02, 0x04, 0x08, 0x04, 0x02, 0x01}},
+    /* ! */
+    {'!', {0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04}},
+    /* ? */
+    {'?', {0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04}},
+    /* / */
+    {'/', {0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10}},
 };
 
 #define GLYPH_COUNT (sizeof(GLYPHS) / sizeof(GLYPHS[0]))
@@ -106,7 +128,7 @@ static const Glyph *find_glyph(char c) {
   return NULL;
 }
 
-static void draw_char(int x, int y, char c, int scale) {
+static void draw_char(int x, int y, char c, int scale, bool ink) {
   const Glyph *g = find_glyph(c);
   if (!g) {
     return;
@@ -115,7 +137,7 @@ static void draw_char(int x, int y, char c, int scale) {
     unsigned char bits = g->rows[row];
     for (int col = 0; col < FONT_WIDTH; col++) {
       if ((bits >> (FONT_WIDTH - 1 - col)) & 0x1U) {
-        display_fill_rect(x + col * scale, y + row * scale, scale, scale, true);
+        display_fill_rect(x + col * scale, y + row * scale, scale, scale, ink);
       }
     }
   }
@@ -134,10 +156,14 @@ int font_text_width(const char *text, int scale) {
   return count * (FONT_WIDTH + 1) * scale - scale;
 }
 
-void font_draw_text(int x, int y, const char *text, int scale) {
+void font_draw_text_ex(int x, int y, const char *text, int scale, bool ink) {
   int cursor_x = x;
   for (const char *p = text; *p; p++) {
-    draw_char(cursor_x, y, *p, scale);
+    draw_char(cursor_x, y, *p, scale, ink);
     cursor_x += (FONT_WIDTH + 1) * scale;
   }
+}
+
+void font_draw_text(int x, int y, const char *text, int scale) {
+  font_draw_text_ex(x, y, text, scale, true);
 }
