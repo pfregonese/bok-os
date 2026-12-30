@@ -11,7 +11,7 @@ it for anything that writes to flash.
 
 | Region  | Base         | Size   | Notes |
 |---------|--------------|--------|-------|
-| Flash   | `0x08000000` | 1 MB   | Shared between CPU1 app and CPU2 wireless stack. Exact split depends on installed FUS/stack version — **do not assume the full 1 MB is yours.** |
+| Flash   | `0x08000000` | 1 MB   | Shared between CPU1 app and CPU2 wireless stack. **Confirmed on real hardware** (2026-12-30, via a DFU read of the device's own option bytes): `SFSA=0xD7` puts the secure/non-secure boundary at `0x080D7000` (880,640 bytes in) — flash past that point is hardware-walled off from non-secure code, enforced independent of RDP level. Attempting to read past it over DFU hard-faults the bootloader (confirmed empirically: two attempts to dump the full 1MB both failed at exactly this offset and reset the device). Bok OS's 512 KB claim stays well clear of it. |
 | SRAM1   | `0x20000000` | 192 KB | CPU1 general-purpose RAM. This is what Bok OS's linker script claims. |
 | SRAM2a  | `0x20030000` | 32 KB  | Mirrored at `0x10000000`. Hardware parity check. Partly secured for CPU2-only access. |
 | SRAM2b  | `0x20038000` | 32 KB  | Contiguous with SRAM2a, mirrored at `0x10008000`. Carries the IPCC shared-memory mailbox used for CPU1↔CPU2 communication. |

@@ -13,11 +13,14 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       register debugging, not for getting Bok OS onto the device at all).
 - [x] qFlipper's standard Backup done (internal storage / settings / Dolphin data) — covers
       personal data, confirmed on a separate machine.
-- [ ] **Still pending:** a raw flash dump (`make backup` via DFU, or OpenOCD via SWD — see
-      `docs/TOOLCHAIN.md`). Not the same thing as the qFlipper backup above — this one
-      captures calibration data, BLE pairing state, and the exact current firmware binary,
-      none of which qFlipper's backup touches. Costs a few seconds; do it before the first
-      `make flash`. Store the dump outside this repo, in at least two places.
+- [x] Raw flash dump done and verified (valid vector table, readable firmware strings,
+      correct size) — `backups/stock_firmware.bin`, SHA-256
+      `b68d565392051ebf9afd5d720d10d85e12a4d8bbdffc316fb0dc20a8881e779`. 880,640 bytes, not
+      the full 1MB: the device's own option bytes (`SFSA=0xD7`) confirmed the non-secure/
+      secure boundary sits at exactly `0x080D7000` — the wireless-stack region beyond that
+      is walled off from the bootloader by hardware, independent of RDP level, and was never
+      going to be touched by Bok OS's own flash claim anyway. **Still needs a copy stored
+      somewhere other than this one machine** — not done yet.
 - [ ] Confirm the dump is restorable (reflash it, confirm the stock OS still boots) before
       ever flashing custom code.
 

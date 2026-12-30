@@ -22,10 +22,11 @@ against.
 2. **Never touch SRAM2a/SRAM2b (`0x20030000`–`0x2003FFFF`).** Part of it is hardware-secured
    for CPU2-only access; part is the IPCC shared-memory region. Bok OS's linker script only
    ever claims SRAM1 (`0x20000000`, 192 KB).
-3. **Leave flash headroom.** The wireless stack binary lives somewhere near the top of the
-   1 MB flash on a real device, with the exact boundary depending on which FUS/stack version
-   is installed. Until a target device's actual layout is dumped and confirmed, Bok OS claims
-   only the first 512 KB of flash for CPU1 code.
+3. **Leave flash headroom.** Confirmed on real hardware: the device's own option bytes
+   (`SFSA=0xD7`) put the secure/non-secure flash boundary at `0x080D7000` (880,640 bytes
+   in) — the wireless-stack region past that is walled off from non-secure code by
+   hardware, independent of RDP level. Bok OS's 512 KB flash claim stays well inside that,
+   on purpose — no reason to push closer to a boundary enforced by the silicon itself.
 4. **Back up the stock firmware before flashing anything.** Full flash dump every time,
    before this touches real hardware — via USB DFU (`make backup`, no extra hardware
    needed) or SWD/OpenOCD, see `docs/TOOLCHAIN.md` for both. Do this before milestone 1.
