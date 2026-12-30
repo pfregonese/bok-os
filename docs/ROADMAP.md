@@ -44,11 +44,16 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       far at all, the vector table, reset handler, and `clock_init()`'s full HSE→PLL
       sequence all had to complete without hanging — this is real confirmation, not just
       "it compiles."
-- [x] SysTick running at 1kHz via CMSIS's own `SysTick_Config()` — written, compiles, but
-      **its exact frequency is not independently confirmed yet.** The button test proves
-      boot+GPIO; it doesn't prove SysTick's timing, since button response is immediate
-      regardless of clock accuracy. The UART heartbeat would prove it, but needs a
-      USB-serial adapter wired to PB6/PB7, which isn't in hand. See Milestone 2.
+- [x] SysTick running at 1kHz via CMSIS's own `SysTick_Config()` — **confirmed on real
+      hardware (2026-12-30).** First attempt (an idle on/off pulse, timed off
+      `systick_millis()`) was too ambiguous to read by feel and produced a false-negative
+      "it's silent" report. Replaced with a single fixed `delay_ms(2000)` buzz at boot,
+      retriggerable via the LEFT+BACK hardware-reset combo: timed at ~2 real seconds on a
+      stopwatch, matching the 2000ms call almost exactly. Had `clock_init()`'s PLL math been
+      wrong and SYSCLK silently stuck at its MSI reset default (~4MHz) instead of 64MHz,
+      this would have taken ~30+ seconds instead — so this single result confirms both
+      SysTick *and* the clock tree underneath it, not just "didn't hang."
+      Milestone 1 is now fully confirmed on real hardware, not just compiling.
 
 ## Milestone 2 — Can see, can talk
 - [x] UART debug console on USART1 (PB6/PB7, the pins broken out on the GPIO header) — this
