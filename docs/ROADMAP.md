@@ -11,8 +11,13 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       Level 0 from the official firmware's own `scripts/ob.data`). `docs/TOOLCHAIN.md` has
       both this path and the optional SWD-probe path (needed later for real breakpoint/
       register debugging, not for getting Bok OS onto the device at all).
-- [ ] Full flash dump of the stock firmware — `make backup` (DFU) or OpenOCD (SWD), see
-      `docs/TOOLCHAIN.md`. Store it outside the repo, in at least two places.
+- [x] qFlipper's standard Backup done (internal storage / settings / Dolphin data) — covers
+      personal data, confirmed on a separate machine.
+- [ ] **Still pending:** a raw flash dump (`make backup` via DFU, or OpenOCD via SWD — see
+      `docs/TOOLCHAIN.md`). Not the same thing as the qFlipper backup above — this one
+      captures calibration data, BLE pairing state, and the exact current firmware binary,
+      none of which qFlipper's backup touches. Costs a few seconds; do it before the first
+      `make flash`. Store the dump outside this repo, in at least two places.
 - [ ] Confirm the dump is restorable (reflash it, confirm the stock OS still boots) before
       ever flashing custom code.
 
