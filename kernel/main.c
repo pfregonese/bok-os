@@ -9,19 +9,19 @@
  * sequence, and the GPIO/buttons driver all work, since the chip has to get through all
  * of that before main() even runs.
  *
- * Not yet independently confirmed: SysTick's exact frequency. Button response is instant
- * regardless of clock accuracy, so the button test alone doesn't prove the 64MHz assumption
- * clock_init() and SysTick_Config() are both built on is actually correct -- a UART
- * heartbeat would prove it, but needs a USB-serial adapter wired to PB6/PB7 that isn't in
- * hand. Pressing a button always wins immediately either way (no need to wait out a pulse
- * to get the button-feedback behavior back):
- *   - idle: vibro pulses on/off once a second, timed off systick_millis() -- the thing to
- *     time against a stopwatch. Each buzz and each pause should last ~1 second. If they
- *     drift noticeably (visibly faster or slower than 1s), clock_init()'s PLL math or
- *     SysTick's reload value upstream is wrong.
- *   - any button held: vibro snaps on immediately, overriding the pulse.
- *   - the '.' over USART1 once a second is the same check, for whenever a serial adapter
- *     is available -- same systick_millis() timing, kept as a second way to confirm it.
+ * A first attempt at confirming SysTick's exact frequency (an idle on/off pulse, timed
+ * off systick_millis()) was too ambiguous to read by feel over an unspecified window --
+ * replaced with a single fixed-length boot-time buzz instead, which gives an unambiguous
+ * result either way:
+ *   - buzzes for ~2 real seconds then stops, buttons respond normally afterward: SysTick
+ *     and the 64MHz clock assumption it's built on are both confirmed correct.
+ *   - buzzes continuously forever, buttons never respond: systick_millis() isn't actually
+ *     advancing (delay_ms()'s wait loop never exits) -- a real bug upstream, not a
+ *     measurement ambiguity.
+ *   - buzzes for a clearly-not-2-second duration (much longer or shorter): the actual
+ *     clock speed differs from the 64MHz clock_init() assumes by roughly that ratio.
+ * Use the "LEFT + BACK held ~2s, then release" hardware-reset combo (confirmed in
+ * Flipper's own documentation/KeyCombo.md) to re-trigger this on demand without reflashing.
  */
 
 #include "buttons.h"
@@ -42,24 +42,18 @@ int main(void) {
 
   usart1_puts("Bok OS: boot chain + clock + buttons + UART up.\r\n");
 
+  /* Unambiguous one-shot SysTick/clock check: see file comment above. */
+  gpio_set(&VIBRO);
+  delay_ms(2000);
+  gpio_clear(&VIBRO);
+
   uint32_t last_heartbeat = systick_millis();
-  uint32_t last_pulse = systick_millis();
-  int pulse_on = 0;
 
   for (;;) {
     if (any_button_pressed()) {
       gpio_set(&VIBRO);
     } else {
-      uint32_t now_pulse = systick_millis();
-      if ((now_pulse - last_pulse) >= 1000) {
-        last_pulse = now_pulse;
-        pulse_on = !pulse_on;
-      }
-      if (pulse_on) {
-        gpio_set(&VIBRO);
-      } else {
-        gpio_clear(&VIBRO);
-      }
+      gpio_clear(&VIBRO);
     }
 
     uint32_t now = systick_millis();
