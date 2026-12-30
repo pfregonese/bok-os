@@ -13,20 +13,28 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       ever flashing custom code.
 
 ## Milestone 1 — It's alive
-- [ ] Vendor CMSIS device headers for STM32WB55 (register definitions only — no HAL app code).
-- [ ] Linker script: vector table + flash/SRAM1 regions, confirmed against RM0434.
-- [ ] Startup code: vector table, reset handler, `.data` copy, `.bss` zero, jump to `main`.
-- [ ] Clock init: HSE → PLL → SYSCLK. Flipper Zero uses a 32 MHz HSE crystal (shared
-      requirement with the radio core) — verify against the schematic once hardware is in hand.
-- [ ] GPIO: toggle the status LED or drive one GPIO observable on a multimeter/scope.
-- [ ] SysTick running, confirmed via GPIO toggle at a known frequency on a scope/logic analyzer.
+- [x] Vendor CMSIS device headers for STM32WB55 (register definitions only — no HAL app code).
+      Two submodules in the end: `cmsis-wb` (ST, register defs) and `cmsis-core` (ARM's own
+      CMSIS_6, for `core_cm4.h` which the former depends on and wasn't obvious up front).
+- [x] Linker script: vector table + flash/SRAM1 regions, confirmed against RM0434.
+- [x] Startup code: vector table, reset handler, `.data` copy, `.bss` zero, jump to `main`.
+- [x] Clock init: HSE → PLL → SYSCLK. 32MHz HSE confirmed (both against RM0434-independent
+      public tech specs and the actual Flipper firmware's own `furi_hal_clock.c`) rather than
+      assumed; 64MHz PLL config matches that same reference source exactly.
+- [x] GPIO driver + vibration motor (PA8) wired up as the observable output.
+- [x] SysTick running at 1kHz via CMSIS's own `SysTick_Config()`.
+- [ ] **Still unverified: none of this has touched real hardware yet.** Written and
+      compiles clean in CI on a real `arm-none-eabi-gcc` — that's it so far.
 
 ## Milestone 2 — Can see, can talk
-- [ ] UART debug console (there's a debug header on the Flipper Zero PCB) — this becomes the
-      primary debugging tool for everything after this point.
+- [x] UART debug console on USART1 (PB6/PB7, the pins broken out on the GPIO header) — this
+      becomes the primary debugging tool for everything after this point.
 - [ ] Display driver: SPI init + the LCD controller's init sequence, framebuffer, basic
-      bitmap/text blit. Confirm against the schematic which controller is actually populated.
-- [ ] Buttons: GPIO polling first, EXTI interrupt-driven second.
+      bitmap/text blit. Controller confirmed as ST7567 (128x64, 1.4") — init sequence and
+      SPI driver itself not yet written.
+- [x] Buttons: GPIO polling, pull/inversion per button confirmed against the official
+      firmware rather than assumed (Up/Down/Left/Right/Back are pull-up/active-low, OK is
+      pull-down/active-high). EXTI interrupt-driven version not yet done — polling only.
 
 ## Milestone 3 — Kernel core
 - [ ] Simple heap (free-list or bump allocator sized to what SRAM1 actually has left after
