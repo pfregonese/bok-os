@@ -51,9 +51,29 @@ static void draw_growing_frame(int w, int h) {
   display_fill_rect(x + w - 1, y, 1, h, true);
 }
 
-/* A quick "frame grows in from the center" wipe (~300ms) before the title settles --
- * the same border + "BOK OS"/"HELLO WORLD" splash every milestone so far has shown,
- * just no longer a static, instant draw. */
+/* Reveals `text` one character at a time at a fixed position -- each step redraws a
+ * longer prefix at the same (x, y), so already-shown characters just get redrawn
+ * identically (harmless, no flicker) while one new one appears at the end. */
+static void reveal_text(int x, int y, const char *text, int scale, int delay_per_char) {
+  char buf[20];
+  int len = 0;
+  while (text[len] && len < (int)sizeof(buf) - 1) {
+    len++;
+  }
+  for (int shown = 1; shown <= len; shown++) {
+    for (int i = 0; i < shown; i++) {
+      buf[i] = text[i];
+    }
+    buf[shown] = '\0';
+    font_draw_text(x, y, buf, scale);
+    display_flush();
+    delay_ms(delay_per_char);
+  }
+}
+
+/* A quick "frame grows in from the center" wipe (~300ms), then the title and subtitle
+ * type themselves in letter by letter -- the same border + "BOK OS"/"HELLO WORLD"
+ * splash every milestone so far has shown, just no longer a static, instant draw. */
 static void draw_boot_splash(void) {
   const int steps = 8;
   for (int i = 1; i <= steps; i++) {
@@ -76,14 +96,14 @@ static void draw_boot_splash(void) {
   display_fill_rect(0, DISPLAY_HEIGHT - 1, DISPLAY_WIDTH, 1, true);
   display_fill_rect(0, 0, 1, DISPLAY_HEIGHT, true);
   display_fill_rect(DISPLAY_WIDTH - 1, 0, 1, DISPLAY_HEIGHT, true);
+  display_flush();
 
   const char *title = "BOK OS";
   const char *subtitle = "HELLO WORLD";
   int title_x = (DISPLAY_WIDTH - font_text_width(title, 2)) / 2;
   int subtitle_x = (DISPLAY_WIDTH - font_text_width(subtitle, 1)) / 2;
-  font_draw_text(title_x, 12, title, 2);
-  font_draw_text(subtitle_x, 36, subtitle, 1);
-  display_flush();
+  reveal_text(title_x, 12, title, 2, 55);
+  reveal_text(subtitle_x, 36, subtitle, 1, 35);
 
   /* Same boot-time SysTick/clock check every milestone has done -- a fixed-duration
    * buzz that only completes on schedule if clock_init()'s PLL math (and SysTick on
