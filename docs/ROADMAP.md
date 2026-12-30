@@ -194,14 +194,16 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       Second slice written: real field-on (`nfc_field_on_iso14443a()`, the chip's own
       "NFC initial field ON" + ISO14443A reader-mode setup, every register/bit
       confirmed against DS12484) and a real "Transmit REQA" + FIFO-read-the-response
-      sequence (`nfc_poll_for_tag()`). Builds clean; **not yet confirmed on real
-      hardware** — awaiting a flash + full power cycle + (ideally) a real ISO14443-A
-      tag/card held close to the Flipper's NFC antenna during the test window. Honest
-      caveat already documented in docs/HARDWARE.md: no antenna/TX-driver calibration
-      is done yet, so the field may be too weak to detect a tag even if the sequence
-      itself is correct — that calibration is real follow-up work, not assumed done.
-      Remaining for this driver: that calibration, and the actual anticollision/select
-      sequence to read a real UID.
+      sequence (`nfc_poll_for_tag()`).
+      **Partially confirmed on real hardware (2026-12-30)**: screen read "NFC NONE"
+      with no tag held nearby — the correct result (oscillator came up, field-on and
+      REQA both executed, no hang/crash, no false-positive tag detection). **Not yet
+      tested** with an actual card/tag held against the antenna, so it's still unknown
+      whether the documented calibration gap (no TX-driver/regulator tuning yet, see
+      docs/HARDWARE.md) prevents a real detection — that's the next thing to check,
+      not assumed either way.
+      Remaining for this driver: that calibration (if a real card test shows it's
+      needed), and the actual anticollision/select sequence to read a real UID.
 - [ ] USB device mode (CDC-ACM for a serial console over USB is the realistic first target;
       DFU-style custom bootloader is a later, separate project).
 
