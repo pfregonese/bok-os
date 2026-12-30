@@ -151,9 +151,16 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       0x14, a real, commonly-seen CC1101 die revision, not 0xFF (the SPI idle filler
       byte a disconnected/non-responding bus would read back instead). SD and FatFs
       self-tests both still pass alongside it — no regression from Milestone 4.
-      Remaining for this driver: register configuration (frequency/modulation/packet
-      format), TX/RX via the FIFOs, and wiring GDO0 (PA1) as a real interrupt rather
-      than an unused input — this slice only proves the chip is alive and talking.
+      Second slice also confirmed on real hardware (2026-12-30): tuned to 433.92MHz
+      (FREQ2:FREQ1:FREQ0 = 0x10:0xB0:0x71, confirmed against the real 26MHz CC1101
+      crystal), entered RX, read RSSI — screen showed "RSSI -115", a physically
+      plausible 433MHz noise-floor reading (the datasheet's own RSSI-vs-input-power
+      curve bottoms out right around there), not a disconnected-bus constant or
+      nonsense value. This is the first thing Bok OS has done that's actually *radio*,
+      not just correct SPI bus protocol.
+      Remaining for this driver: packet-format register configuration (modulation,
+      sync word, packet handling), TX/RX via the FIFOs, and wiring GDO0 (PA1) as a real
+      interrupt rather than an unused input.
 - [ ] IR TX (timer PWM) and RX (input capture).
 - [ ] ST25R3916 NFC driver (SPI) + a minimal ISO14443-A read path. This is the hardest driver
       in the list — budget real time for it.
