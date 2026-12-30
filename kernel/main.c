@@ -35,6 +35,21 @@ void clock_init(void);
 
 static const GpioPin VIBRO = {GPIOA, 8};
 
+/* Short buzz pulses, counted -- a stage-reached checkpoint that doesn't depend on the
+ * screen working at all or on watching at the exact right moment. Two "nothing happened"
+ * reports in a row (blank screen, no buzz either) mean something isn't reaching the parts
+ * of main() that were previously proven to work -- this pins down exactly how far
+ * execution actually gets, as a count of felt buzzes rather than a timing judgment call. */
+static void checkpoint_buzz(int times) {
+  for (int i = 0; i < times; i++) {
+    gpio_set(&VIBRO);
+    delay_ms(150);
+    gpio_clear(&VIBRO);
+    delay_ms(150);
+  }
+  delay_ms(500);
+}
+
 /* Border + four corner squares: touches every page (all 8) and both edge columns, so a
  * blank or garbled screen is immediately obvious rather than looking "close enough." */
 static void draw_test_pattern(void) {
@@ -56,24 +71,30 @@ int main(void) {
   usart1_init();
   buttons_init();
   gpio_init_output(&VIBRO);
+
+  /* Checkpoint 1: everything already proven working on real hardware up to this point
+   * (clock, SysTick, UART, buttons, vibro) completed. Baseline -- should always happen. */
+  checkpoint_buzz(1);
+
   display_init();
+  checkpoint_buzz(2); /* display_init() returned without hanging */
 
   usart1_puts("Bok OS: boot chain + clock + buttons + UART + display up.\r\n");
 
   draw_test_pattern();
+  checkpoint_buzz(3); /* the test-pattern draw + flush returned without hanging */
 
   /* TEMPORARY diagnostic, not permanent behavior: the screen came back blank with the
-   * fixed contrast guess in display_init(). Before assuming a communication bug, rule out
-   * the simpler explanation first -- contrast is glass-calibrated per physical unit, and
-   * our guess may just be far enough off for this unit to look blank despite everything
-   * else working. Sweeps the full 0-63 range, ~300ms per step (~19s total): if the test
-   * pattern becomes visible at any point, note the value and this comes back out in favor
-   * of a hardcoded fix to CONTRAST_DEFAULT in kernel/display.c. If nothing ever appears,
-   * the bug is elsewhere (wiring/AF/timing), not contrast. */
+   * fixed contrast guess in display_init(), twice now, with no boot buzz either time --
+   * meaning something stopped reaching the buzz code entirely, not just a contrast
+   * calibration issue. The checkpoints above narrow down where. Sweeps the full 0-63
+   * range, ~300ms per step (~19s total): if the test pattern becomes visible at any point,
+   * note the value -- this comes back out in favor of a hardcoded CONTRAST_DEFAULT fix. */
   for (int ev = 0; ev <= 63; ev++) {
     display_set_contrast((uint8_t)ev);
     delay_ms(300);
   }
+  checkpoint_buzz(4); /* the whole contrast sweep loop completed without hanging */
 
   /* Unambiguous one-shot SysTick/clock check: see file comment above. */
   gpio_set(&VIBRO);
