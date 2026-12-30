@@ -34,6 +34,7 @@
 #include "systick.h"
 #include "task.h"
 #include "usart.h"
+#include <stddef.h>
 #include <string.h> /* declarations only -- kernel/libc_shim.c provides these, see its
                         header comment for why a freestanding build needs that at all */
 
@@ -160,8 +161,14 @@ static void fatfs_self_test(void) {
     draw_status_line("FATFS OPEN FAIL");
     return;
   }
-  f_write(&file, test_string, (UINT)strlen(test_string), &bw);
+  FRESULT write_result = f_write(&file, test_string, (UINT)strlen(test_string), &bw);
   f_close(&file);
+  if (write_result != FR_OK) {
+    /* bw is 0..14 here, not 15 -- was previously indistinguishable from a successful
+     * write of corrupted-but-15-bytes data, since nothing checked this return value. */
+    draw_status_line("FATFS WRITE FAIL");
+    return;
+  }
 
   if (f_open(&file, "BOKOS.TXT", FA_READ) != FR_OK) {
     draw_status_line("FATFS READ FAIL");
@@ -170,10 +177,33 @@ static void fatfs_self_test(void) {
   f_read(&file, read_buf, sizeof(read_buf) - 1, &br);
   f_close(&file);
 
-  bool match = (bw == strlen(test_string)) && (br == strlen(test_string)) &&
-               (memcmp(read_buf, test_string, br) == 0);
+  size_t expected = strlen(test_string);
+  bool counts_match = (bw == expected) && (br == expected);
 
-  draw_status_line(match ? "FATFS TEST OK" : "FATFS TEST FAIL");
+  if (counts_match && memcmp(read_buf, test_string, br) == 0) {
+    draw_status_line("FATFS TEST OK");
+  } else if (!counts_match) {
+    /* Distinguish "didn't write/read the expected number of bytes" from "wrote and read
+     * the right number of bytes, but they're wrong" -- very different bugs, and the
+     * plain OK/FAIL message before this couldn't tell them apart. */
+    char msg[16];
+    char num[10];
+    int j = 0;
+    msg[j++] = 'W';
+    u32_to_str(bw, num);
+    for (int i = 0; num[i]; i++) {
+      msg[j++] = num[i];
+    }
+    msg[j++] = 'R';
+    u32_to_str(br, num);
+    for (int i = 0; num[i]; i++) {
+      msg[j++] = num[i];
+    }
+    msg[j] = '\0';
+    draw_status_line(msg);
+  } else {
+    draw_status_line("FATFS BAD DATA");
+  }
 }
 
 static void task_vibro_pulse(void) {
