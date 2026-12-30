@@ -40,32 +40,72 @@ make
 
 Produces `build/bokos.elf`, `build/bokos.bin`, `build/bokos.hex`, and prints a `size` report.
 
-## Debug probe
+## Flashing: two paths, no hardware purchase required for either
+
+### Path A — USB DFU (no probe needed)
+
+The STM32WB55 has a ROM-resident USB DFU bootloader, separate from both Flipper's own
+bootloader and from user flash — it's reachable over the same USB-C cable already on the
+device. Confirmed from Flipper's own `documentation/KeyCombo.md`: holding **OK** at reset
+forces the chip straight into this ROM bootloader ("Hardware DFU"), bypassing Flipper's
+signed bootloader entirely. Also confirmed from the official firmware's own option-bytes
+config (`scripts/ob.data`: `RDP:0xAA`, i.e. readout protection **Level 0**) that flash
+reads aren't blocked — so the backup step below works via DFU too, not just SWD.
+
+Install:
+```
+sudo apt install -y dfu-util
+```
+
+Enter DFU mode (per Flipper's docs, the "Hardware Reset + Hardware DFU" combo — works even
+if Flipper's own bootloader is damaged, since it never touches it):
+```
+Press and hold LEFT + BACK + OK together for a couple of seconds, then release BACK and LEFT.
+```
+Confirm it enumerates:
+```
+dfu-util -l
+# should list "Found DFU: [0483:df11] ... STM32  BOOTLOADER ..."
+```
+
+**Step 0, always, before flashing anything custom** — dump stock firmware, put it somewhere
+outside this repo (`make backup` does this, or run it directly):
+```
+mkdir -p backups
+dfu-util -a 0 -s 0x08000000:1048576 -U backups/stock_firmware.bin
+```
+Confirm you can restore it (reflash the dump, confirm the stock OS boots normally) before
+ever flashing Bok OS.
+
+Flash Bok OS (`make flash`, or directly):
+```
+dfu-util -a 0 -s 0x08000000:leave -D build/bokos.bin
+```
+`:leave` tells the bootloader to reset and run the new firmware immediately.
+
+**What DFU can't do:** breakpoints, single-stepping, live register/memory inspection while
+running. It's flash-and-reset only. Fine for "did Milestone 1 actually boot" — not enough
+if something hangs inside `clock_init()` and you need to see why.
+
+### Path B — SWD probe (optional, for real debugging)
 
 An ST-Link V2/V3 (genuine or clone) wired to the Flipper Zero's SWD debug header. OpenOCD
-config is at `tools/openocd/flipper.cfg`.
+config is at `tools/openocd/flipper.cfg`. Install `openocd` and `gdb-multiarch` (already in
+the main install command above).
 
-### Step 0, always, before flashing anything custom
-
-Dump the stock firmware and put the dump somewhere outside this repo:
-
+Backup:
 ```
 mkdir -p backups
 openocd -f tools/openocd/flipper.cfg -c "init; reset halt; \
   dump_image backups/stock_firmware.bin 0x08000000 0x100000; shutdown"
 ```
 
-Confirm you can restore it (reflash the dump, confirm the stock OS boots normally) before
-ever flashing Bok OS to the same device.
-
-### Flash Bok OS
-
+Flash:
 ```
 openocd -f tools/openocd/flipper.cfg -c "program build/bokos.elf verify reset exit"
 ```
 
-### Interactive debug
-
+Interactive debug:
 ```
 # terminal 1
 openocd -f tools/openocd/flipper.cfg

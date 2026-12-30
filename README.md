@@ -26,8 +26,9 @@ against.
    1 MB flash on a real device, with the exact boundary depending on which FUS/stack version
    is installed. Until a target device's actual layout is dumped and confirmed, Bok OS claims
    only the first 512 KB of flash for CPU1 code.
-4. **Back up the stock firmware before flashing anything.** Full SWD flash dump via
-   OpenOCD/ST-Link, every time, before this touches real hardware. Do this before milestone 1.
+4. **Back up the stock firmware before flashing anything.** Full flash dump every time,
+   before this touches real hardware — via USB DFU (`make backup`, no extra hardware
+   needed) or SWD/OpenOCD, see `docs/TOOLCHAIN.md` for both. Do this before milestone 1.
 
 ## Toolchain
 

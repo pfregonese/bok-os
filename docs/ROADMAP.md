@@ -5,10 +5,14 @@ something observably true on real hardware (LED toggles, pixel on screen, byte o
 before moving to the next. No milestone is "done" until it survives a power cycle.
 
 ## Milestone 0 — Safety net
-- [ ] Acquire an SWD probe (ST-Link V2/V3 clone, or Flipper's own debug header is SWD-capable
-      with a cheap ST-Link clone wired to it).
-- [ ] Full flash dump of the stock firmware via OpenOCD (`docs/TOOLCHAIN.md` has the command).
-      Store it outside the repo, in at least two places.
+- [x] No hardware purchase actually required to get started: the STM32WB55's ROM USB DFU
+      bootloader is reachable over the stock USB-C cable (hold OK at reset — confirmed from
+      Flipper's own `documentation/KeyCombo.md`), and reads aren't blocked (confirmed RDP
+      Level 0 from the official firmware's own `scripts/ob.data`). `docs/TOOLCHAIN.md` has
+      both this path and the optional SWD-probe path (needed later for real breakpoint/
+      register debugging, not for getting Bok OS onto the device at all).
+- [ ] Full flash dump of the stock firmware — `make backup` (DFU) or OpenOCD (SWD), see
+      `docs/TOOLCHAIN.md`. Store it outside the repo, in at least two places.
 - [ ] Confirm the dump is restorable (reflash it, confirm the stock OS still boots) before
       ever flashing custom code.
 

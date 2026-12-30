@@ -31,7 +31,7 @@ SRCS_S := boot/startup_stm32wb55.s
 OBJS := $(addprefix $(BUILD_DIR)/,$(SRCS_C:.c=.o)) $(addprefix $(BUILD_DIR)/,$(SRCS_S:.s=.o))
 DEPS := $(OBJS:.o=.d)
 
-.PHONY: all clean size
+.PHONY: all clean size backup flash
 
 all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).bin $(BUILD_DIR)/$(TARGET).hex size
 
@@ -57,5 +57,16 @@ size: $(BUILD_DIR)/$(TARGET).elf
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+# USB DFU path (no SWD probe needed) -- see docs/TOOLCHAIN.md for how to enter DFU mode
+# and why reading flash back is safe here (RDP level 0, confirmed from the official
+# firmware's own option-bytes config). ALWAYS run `make backup` before the first `make
+# flash` on a given device.
+backup:
+	mkdir -p backups
+	dfu-util -a 0 -s 0x08000000:1048576 -U backups/stock_firmware.bin
+
+flash: $(BUILD_DIR)/$(TARGET).bin
+	dfu-util -a 0 -s 0x08000000:leave -D $(BUILD_DIR)/$(TARGET).bin
 
 -include $(DEPS)
