@@ -28,7 +28,7 @@ Sources:
 |--------------|-------------|-----|-------|
 | Display      | ST7567, 128x64, 1.4" | SPI2 ("bus D") | Confirmed. Driver written (`kernel/display.c`) — see dedicated section below for init sequence/timing sourcing. |
 | Sub-GHz      | CC1101      | SPI1 ("bus R") | TI chip, fully public datasheet, realistic to drive from scratch. Shares this bus with NFC (below), not with display/SD. |
-| NFC          | ST25R3916   | SPI1 ("bus R") | **Corrected 2026-12-30** — previously documented here as SPI2/bus D, which was wrong; confirmed directly from `furi_hal_spi_config.c`'s `furi_hal_spi_bus_handle_nfc` struct (`.bus = &furi_hal_spi_bus_r`). Shares bus R with CC1101, at the same 8MHz but a *different* SPI mode (mode 2, CPHA=1 — confirmed from the `preset_2edge_low_8m` name, vs. CC1101's `preset_1edge_low_8m`/mode 0). The ISO14443 stack on top of the chip itself is still the hardest driver in this project. |
+| NFC          | ST25R3916   | SPI1 ("bus R") | **Corrected 2026-12-30** — previously documented here as SPI2/bus D, which was wrong; confirmed directly from `furi_hal_spi_config.c`'s `furi_hal_spi_bus_handle_nfc` struct (`.bus = &furi_hal_spi_bus_r`). Shares bus R with CC1101, at the same 8MHz but a *different* SPI mode — mode 1 (CPOL=0, CPHA=1), confirmed directly from the ST25R3916/7's own datasheet (DS12484: "clock polarity of 0, a clock phase of 1"), not just inferred from the `preset_2edge_low_8m` preset name (an earlier pass here guessed "mode 2" from that name alone and got it wrong — fixed once the real datasheet was actually read). The ISO14443 stack on top of the chip itself is still the hardest driver in this project. |
 | SD card      | —           | SPI2 ("bus D") | SD SPI-mode command set is public and simple relative to SDIO. |
 | IR           | LED + photodiode | GPIO/timer | TX via timer PWM, RX via input capture. |
 | Radio (BLE)  | CPU2 (M0+) + ST closed-source stack | IPCC | Deferred — see ROADMAP.md non-goals/stretch section. |
@@ -46,7 +46,7 @@ pin-mapping reference — see README.md for what that boundary means)
 | CC1101 GDO0 (interrupt/status) | PA1 | `furi_hal_resources.h` |
 | NFC (ST25R3916) CS | PE4 | `furi_hal_resources.h` |
 | SD card CS | PC12 | `furi_hal_resources.h` |
-| SPI "bus R" (CC1101 + NFC) SCK/MISO/MOSI | PA5 / PB4 / PB5 | on **SPI1**, **AF5** (`furi_hal_spi_config.c`). CC1101 is mode 0 (`preset_1edge_low_8m`), NFC is mode 2/CPHA=1 (`preset_2edge_low_8m`) — same bus, same 8MHz, different mode. |
+| SPI "bus R" (CC1101 + NFC) SCK/MISO/MOSI | PA5 / PB4 / PB5 | on **SPI1**, **AF5** (`furi_hal_spi_config.c`). CC1101 is mode 0 (`preset_1edge_low_8m`), NFC is mode 1/CPOL=0,CPHA=1 (confirmed from the ST25R3916/7 datasheet itself, not the preset name) — same bus, same 8MHz, different mode. |
 | SPI "bus D" (display + SD) SCK/MISO/MOSI | PD1 / PC2 / PB15 | on **SPI2**, **AF5** (`furi_hal_spi_config.c`) |
 | Debug UART TX/RX | PB6 / PB7 | **USART1**, **AF7** (`furi_hal_resources.h`, `furi_hal_serial.c`) |
 | LPUART1 (lower-power alt., unused by Bok OS v1) | — | **AF8** (`furi_hal_serial.c`) |
@@ -227,7 +227,7 @@ public TI datasheet (SWRS061I), not against the Flipper firmware — only the pi
 - `kernel/spi1.c`/`include/spi1.h` is the new SPI1 "bus R" driver, structurally parallel
   to `kernel/spi.c` (SPI2/"bus D") — software NSS, blocking full-duplex transfer, same
   CR2 8-bit/FIFO-threshold pairing. The one real difference: bus R's two devices want
-  *different* SPI modes (CC1101 mode 0, NFC mode 2), so `spi1_set_mode()` exists where
+  *different* SPI modes (CC1101 mode 0, NFC mode 1), so `spi1_set_mode()` exists where
   bus D only ever needed a baud-rate switch. `spi1_miso_level()` is the one bus-D driver
   doesn't have an equivalent of — CC1101 needs to read the raw MISO/SO pin state outside
   of a normal SPI transfer for the CSn/SO handshake above; GPIO IDR reflects the pin's
@@ -285,6 +285,34 @@ public TI datasheet (SWRS061I), not against the Flipper firmware — only the pi
   rather than doing a pass/fail check, so a real remote held nearby and pressed produces
   a visibly different (larger) number than ambient idle, without needing to actually
   decode a protocol yet.
+
+## ST25R3916 NFC (Milestone 5) — fully public datasheet (DS12484), like CC1101
+
+The hardest driver in this project (real ISO14443-A anticollision/select logic is still
+ahead), but its own SPI register-access protocol is just as fully documented as
+CC1101's, and is confirmed directly against ST's real datasheet rather than guessed.
+
+- **SPI mode correction**: see the "bus R" pin-map row above and `include/spi1.h` — this
+  bus's NFC mode was wrong (documented as mode 2) until this slice, when actually reading
+  DS12484 (rather than inferring from a Flipper preset's name) showed it's mode 1
+  (CPOL=0, CPHA=1). Fixed before writing any code that would have depended on it.
+- **SPI header format** (DS12484 Table 11): bits 7:6 select the operation —
+  `00`=register write, `01`=register read, `11`=direct command (no register space-B
+  prefix byte, 0xFB, needed for anything in this first slice). Register write/read take
+  bits 5:0 as a 6-bit address (0x00-0x3F); direct commands are given as complete,
+  ready-to-send byte values in the datasheet's own command table (e.g. `0xC0` for
+  "Set default"), not something to construct from separate mode+code fields. Unlike
+  CC1101, there's no CSn/SO "wait for ready" handshake documented — DS12484 doesn't
+  describe one, so none is implemented.
+- **Reset**: the "Set default" direct command (`0xC0`) — DS12484 section 4.4.1 confirms
+  it puts the chip back into its exact power-up state (stops all activity, resets every
+  register, clears collision bits), the closest real equivalent to CC1101's SRES.
+- **First observable test** (`nfc_self_test()`): read the read-only IC_IDENTITY register
+  (address 0x3F). Its top 5 bits are a fixed chip-family code — `0b00101` for every
+  ST25R3916/7 regardless of die revision (DS12484 Table 117) — while the bottom 3 bits
+  (revision) vary, so like CC1101's VERSION, the raw value is shown rather than exactly
+  compared. Same role as CC1101's PARTNUM/VERSION test: confirm the chip itself is
+  really on the other end of the wire before building anything harder on top.
 
 ## CMSIS vendoring
 

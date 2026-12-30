@@ -32,6 +32,7 @@
 #include "gpio.h"
 #include "heap.h"
 #include "ir.h"
+#include "nfc.h"
 #include "sdcard.h"
 #include "systick.h"
 #include "task.h"
@@ -348,6 +349,31 @@ static void ir_self_test(void) {
   draw_status_line(msg);
 }
 
+/* Milestone 5's NFC first slice -- same role as CC1101's PARTNUM/VERSION test and IR's
+ * edge count: just confirm the chip itself responds correctly over SPI before building
+ * any of the (much harder) ISO14443-A anticollision/select logic on top. */
+static void nfc_self_test(void) {
+  nfc_init();
+  nfc_reset();
+
+  uint8_t ic_identity = 0;
+  bool ok = nfc_read_ic_identity(&ic_identity);
+
+  char msg[16];
+  char num[10];
+  int j = 0;
+  const char *prefix = ok ? "NFC ID " : "NFC BAD ";
+  for (int i = 0; prefix[i]; i++) {
+    msg[j++] = prefix[i];
+  }
+  u32_to_str(ic_identity, num);
+  for (int i = 0; num[i]; i++) {
+    msg[j++] = num[i];
+  }
+  msg[j] = '\0';
+  draw_status_line(msg);
+}
+
 static void task_vibro_pulse(void) {
   for (;;) {
     gpio_set(&VIBRO);
@@ -413,8 +439,11 @@ int main(void) {
   delay_ms(3000);
 
   ir_self_test();
+  delay_ms(3000);
+
+  nfc_self_test();
   /* task_screen_counter (below) redraws this same screen row once the scheduler starts --
-   * pause here so the IR test result is actually readable before that happens. */
+   * pause here so the NFC test result is actually readable before that happens. */
   delay_ms(3000);
 
   task_create(task_vibro_pulse, 512);

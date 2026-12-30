@@ -177,7 +177,17 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       first if the LED doesn't visibly glow is the TIM1 complementary-channel polarity
       bit (`CC3NP`) — see docs/HARDWARE.md.
 - [ ] ST25R3916 NFC driver (SPI) + a minimal ISO14443-A read path. This is the hardest driver
-      in the list — budget real time for it.
+      in the list — budget real time for it. First slice written: new
+      `kernel/nfc.c`/`include/nfc.h` — "Set default" reset + an IC_IDENTITY register
+      read, confirmed against the chip's own real datasheet (ST DS12484), same role as
+      CC1101's PARTNUM/VERSION test. **Real correction made along the way**: the SPI
+      mode for this bus was documented wrong since the bus-R discovery earlier this
+      session — guessed as "mode 2" purely from the Flipper preset's name
+      (`preset_2edge_low_8m`) without the real chip datasheet in hand. DS12484 states
+      its SPI requirement directly ("clock polarity of 0, a clock phase of 1") — mode 1,
+      not mode 2. Fixed in `include/spi1.h`/`kernel/spi1.c` before writing any NFC code
+      that would have depended on the wrong mode. Builds clean; **not yet confirmed on
+      real hardware** — awaiting a flash + full power cycle.
 - [ ] USB device mode (CDC-ACM for a serial console over USB is the realistic first target;
       DFU-style custom bootloader is a later, separate project).
 

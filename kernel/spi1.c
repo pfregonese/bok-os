@@ -38,7 +38,8 @@ void spi1_set_mode(Spi1Mode mode) {
   if (mode == SPI1_MODE0) {
     SPI1->CR1 &= ~(SPI_CR1_CPOL | SPI_CR1_CPHA);
   } else {
-    SPI1->CR1 = (SPI1->CR1 | SPI_CR1_CPOL) & ~SPI_CR1_CPHA;
+    /* MODE1: CPOL=0, CPHA=1 */
+    SPI1->CR1 = (SPI1->CR1 & ~SPI_CR1_CPOL) | SPI_CR1_CPHA;
   }
   SPI1->CR1 |= SPI_CR1_SPE;
 }

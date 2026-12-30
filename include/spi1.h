@@ -11,15 +11,21 @@
  *
  * Unlike SPI2/"bus D" (one mode for every device on the bus), the two devices here want
  * different SPI modes: CC1101 is mode 0 (CPOL=0, CPHA=0, `preset_1edge_low_8m`), NFC is
- * mode 2 (CPOL=1, CPHA=0 -- "2edge" names the sampling edge relative to the idle-high
- * clock, not CPHA directly; `preset_2edge_low_8m`). Software NSS throughout, same as bus
- * D. Whichever driver is about to start a transaction is responsible for calling
+ * mode 1 (CPOL=0, CPHA=1, `preset_2edge_low_8m` -- "2edge" names which SCLK edge data is
+ * valid/sampled on, i.e. CPHA, not CPOL; "low" names CPOL=0, same idle-low clock as
+ * CC1101). **Corrected 2026-12-30**: this was first documented here as mode 2 (CPOL=1,
+ * CPHA=0), inferred from the preset name alone without the real chip datasheet in hand
+ * -- wrong. The ST25R3916/7 datasheet (DS12484) states its SPI requirement directly and
+ * unambiguously: "a standard serial peripheral interface with clock polarity of 0, a
+ * clock phase of 1" -- mode 1, not mode 2. Software NSS throughout, same as bus D.
+ * Whichever driver is about to start a transaction is responsible for calling
  * spi1_set_mode() first if it needs a mode other than whatever was last set.
  */
 
 typedef enum {
   SPI1_MODE0 = 0, /* CPOL=0, CPHA=0 -- CC1101 */
-  SPI1_MODE2 = 1, /* CPOL=1, CPHA=0 -- NFC (ST25R3916) */
+  SPI1_MODE1 = 1, /* CPOL=0, CPHA=1 -- NFC (ST25R3916), confirmed against its own
+                      datasheet (DS12484), not inferred from the Flipper preset name */
 } Spi1Mode;
 
 void spi1_init(void);
