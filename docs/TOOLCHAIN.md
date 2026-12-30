@@ -45,11 +45,15 @@ git submodule update --init --recursive
   `stm32wb55xx.h` itself depends on.
 - `vendor/fatfs` — `STMicroelectronics/stm32-mw-fatfs` (BSD-3-Clause, the same FatFs
   distribution the official firmware itself uses). Bok OS uses `source/ff.c`/`ff.h`
-  unmodified; `kernel/diskio.c` (our own glue to `kernel/sdcard.c`) and
-  `include/ffconf.h` (our own configuration) are original. `ff_gen_drv.c`'s multi-driver
-  registration wrapper, `ffsystem*.c`, and `ffunicode.c` aren't used — Bok OS has exactly
-  one physical drive and LFN is off (see `include/ffconf.h`'s comments for why), so none
-  of those are needed yet. Compiled under its own, more lenient warning flags
+  unmodified, plus `source/ffunicode.c` unmodified too — needed once `include/ffconf.h`
+  turned `FF_FS_EXFAT`/`FF_USE_LFN` on (Milestone 4's real fix for a card formatted
+  exFAT, not the FAT32 the original config assumed; LFN is **on**, not off, as an
+  earlier pass of this doc said before that fix shipped). `kernel/diskio.c` (our own
+  glue to `kernel/sdcard.c`) and `include/ffconf.h` (our own configuration) are
+  original. `ff_gen_drv.c`'s multi-driver registration wrapper and `ffsystem*.c` still
+  aren't used — Bok OS has exactly one physical drive and doesn't need FatFs's own
+  thread-safety wrappers (there's exactly one task that ever touches the filesystem).
+  Compiled under its own, more lenient warning flags
   (`VENDOR_CFLAGS` in the Makefile) — third-party code is held to its own project's
   standards, not Bok OS's `-Wall -Wextra -Werror`.
 
