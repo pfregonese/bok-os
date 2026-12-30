@@ -1,28 +1,22 @@
 /*
  * Bok OS entry point.
  *
- * Milestone 1 (clock, GPIO, SysTick) confirmed on real hardware, plus Milestone 2's
- * buttons/UART/display all written now -- display is the one piece not yet confirmed on
- * a real screen (everything else in this file already was, see below).
+ * Milestone 1 (clock, GPIO, SysTick) and Milestone 2 (buttons, UART, display) all
+ * confirmed on real hardware (2026-12-30):
+ *   - boot chain + clock_init()'s HSE->PLL sequence: the chip has to get through all of it
+ *     before main() runs at all, confirmed by every test below actually executing.
+ *   - SysTick/64MHz clock accuracy: the boot-time buzz, timed with a stopwatch, lands at
+ *     ~2 real seconds against the delay_ms(2000) call.
+ *   - buttons + vibration motor: pressing a button buzzes it, immediately, correctly.
+ *   - the display: the test pattern (border + four corner squares) is visible on screen.
  *
- * Confirmed on real hardware (2026-12-30): flashed via USB DFU, buttons correctly mirror
- * onto the vibration motor -- proves the boot chain, clock_init()'s full HSE->PLL
- * sequence, and the GPIO/buttons driver all work, since the chip has to get through all
- * of that before main() even runs.
- *
- * A first attempt at confirming SysTick's exact frequency (an idle on/off pulse, timed
- * off systick_millis()) was too ambiguous to read by feel over an unspecified window --
- * replaced with a single fixed-length boot-time buzz instead, which gives an unambiguous
- * result either way:
- *   - buzzes for ~2 real seconds then stops, buttons respond normally afterward: SysTick
- *     and the 64MHz clock assumption it's built on are both confirmed correct.
- *   - buzzes continuously forever, buttons never respond: systick_millis() isn't actually
- *     advancing (delay_ms()'s wait loop never exits) -- a real bug upstream, not a
- *     measurement ambiguity.
- *   - buzzes for a clearly-not-2-second duration (much longer or shorter): the actual
- *     clock speed differs from the 64MHz clock_init() assumes by roughly that ratio.
- * Use the "LEFT + BACK held ~2s, then release" hardware-reset combo (confirmed in
- * Flipper's own documentation/KeyCombo.md) to re-trigger this on demand without reflashing.
+ * One real debugging detour along the way, worth remembering: dfu-util's ":leave" jump
+ * into freshly-flashed firmware is a CPU-level reset, not a true power-on reset. After
+ * many consecutive reflashes without a full power cycle, this build (and the
+ * already-proven-correct earlier build) both started failing in ways that looked like real
+ * bugs -- a full power cycle (unplug, hold BACK alone 30s per Flipper's own
+ * documentation/KeyCombo.md, replug) fixed it immediately, no code involved. See
+ * docs/TOOLCHAIN.md. If something that worked before suddenly doesn't, try that first.
  */
 
 #include "buttons.h"
@@ -34,21 +28,6 @@
 void clock_init(void);
 
 static const GpioPin VIBRO = {GPIOA, 8};
-
-/* Short buzz pulses, counted -- a stage-reached checkpoint that doesn't depend on the
- * screen working at all or on watching at the exact right moment. Two "nothing happened"
- * reports in a row (blank screen, no buzz either) mean something isn't reaching the parts
- * of main() that were previously proven to work -- this pins down exactly how far
- * execution actually gets, as a count of felt buzzes rather than a timing judgment call. */
-static void checkpoint_buzz(int times) {
-  for (int i = 0; i < times; i++) {
-    gpio_set(&VIBRO);
-    delay_ms(150);
-    gpio_clear(&VIBRO);
-    delay_ms(150);
-  }
-  delay_ms(500);
-}
 
 /* Border + four corner squares: touches every page (all 8) and both edge columns, so a
  * blank or garbled screen is immediately obvious rather than looking "close enough." */
@@ -71,32 +50,13 @@ int main(void) {
   usart1_init();
   buttons_init();
   gpio_init_output(&VIBRO);
-
-  /* Checkpoint 1: everything already proven working on real hardware up to this point
-   * (clock, SysTick, UART, buttons, vibro) completed. Baseline -- should always happen. */
-  checkpoint_buzz(1);
-
   display_init();
-  checkpoint_buzz(2); /* display_init() returned without hanging */
 
   usart1_puts("Bok OS: boot chain + clock + buttons + UART + display up.\r\n");
 
   draw_test_pattern();
-  checkpoint_buzz(3); /* the test-pattern draw + flush returned without hanging */
 
-  /* TEMPORARY diagnostic, not permanent behavior: the screen came back blank with the
-   * fixed contrast guess in display_init(), twice now, with no boot buzz either time --
-   * meaning something stopped reaching the buzz code entirely, not just a contrast
-   * calibration issue. The checkpoints above narrow down where. Sweeps the full 0-63
-   * range, ~300ms per step (~19s total): if the test pattern becomes visible at any point,
-   * note the value -- this comes back out in favor of a hardcoded CONTRAST_DEFAULT fix. */
-  for (int ev = 0; ev <= 63; ev++) {
-    display_set_contrast((uint8_t)ev);
-    delay_ms(300);
-  }
-  checkpoint_buzz(4); /* the whole contrast sweep loop completed without hanging */
-
-  /* Unambiguous one-shot SysTick/clock check: see file comment above. */
+  /* Boot-time SysTick/clock check -- see file comment above. */
   gpio_set(&VIBRO);
   delay_ms(2000);
   gpio_clear(&VIBRO);

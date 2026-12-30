@@ -398,7 +398,7 @@
     <div class="badges" id="badges">
       <span class="badge"><b>target</b> STM32WB55RG · Cortex-M4</span>
       <span class="badge"><b>repo</b> <a href="https://github.com/pfregonese/bok-os" style="color:inherit">github.com/pfregonese/bok-os</a></span>
-      <span class="badge"><b>milestone</b> 1 of 5 · confirmed on real hardware</span>
+      <span class="badge"><b>milestone</b> 2 of 5 · display confirmed on real hardware</span>
     </div>
   </div>
 
@@ -591,7 +591,7 @@
     var milestones = [
       { status: "done", title: "Milestone 0 — Safety net", body: "No probe needed in the end — USB DFU (hold OK at reset) reaches the STM32's ROM bootloader directly. Full non-secure flash dump (880,640 bytes, up to the hardware SFSA boundary) verified: valid vector table, readable firmware strings, correct size." },
       { status: "done", title: "Milestone 1 — It's alive", body: "Flashed via USB DFU and confirmed on real hardware: clock bring-up, GPIO, buttons, and SysTick all verified -- a fixed 2-second boot buzz timed at ~2 real seconds on a stopwatch, ruling out a silent clock-speed failure, not just 'didn't hang.'" },
-      { status: "active", title: "Milestone 2 — Can see, can talk", body: "UART debug console and buttons done and confirmed on hardware; SPI display driver + framebuffer still to write." },
+      { status: "done", title: "Milestone 2 — Can see, can talk", body: "UART, buttons, and the ST7567 display driver all confirmed on real hardware -- the border/corner-squares test pattern is visible on the physical screen. Still missing: a character font (deliberately deferred to its own pass)." },
       { status: "pending", title: "Milestone 3 — Kernel core", body: "Heap allocator, cooperative scheduler first, then preemptive with PendSV context switch." },
       { status: "pending", title: "Milestone 4 — Storage", body: "SD card in SPI mode; FatFs vendored rather than re-deriving the FAT spec from scratch." },
       { status: "pending", title: "Milestone 5 — The actual Flipper features", body: "CC1101 Sub-GHz, IR TX/RX, ST25R3916 NFC + minimal ISO14443-A, USB CDC-ACM console." },
