@@ -1,8 +1,13 @@
 #include "spi1.h"
 #include "gpio.h"
 #include "stm32wb55xx.h"
+#include "systick.h"
 
 #define SPI1_AF 5U
+
+/* Same defense-in-depth backstop as SPI2's, added after a real confirmed hang on that
+ * bus -- see kernel/spi.c. Generous relative to real byte-transfer time at 8MHz. */
+#define SPI1_TIMEOUT_MS 50U
 
 /* APB2 is 64MHz (confirmed for USART1 in Milestone 2 -- SPI1 is on the same bus, see
  * RCC_APB2ENR_SPI1EN). /8 = 8MHz, matching both furi_hal_spi presets used on this bus
@@ -13,6 +18,8 @@
 static const GpioPin SPI1_SCK = {GPIOA, 5};
 static const GpioPin SPI1_MISO = {GPIOB, 4};
 static const GpioPin SPI1_MOSI = {GPIOB, 5};
+
+static Spi1Mode current_mode = SPI1_MODE0; /* matches spi1_init()'s reset value */
 
 void spi1_init(void) {
   gpio_init_af(&SPI1_SCK, SPI1_AF, GPIO_PULL_NONE);
@@ -33,6 +40,15 @@ void spi1_init(void) {
 }
 
 void spi1_set_mode(Spi1Mode mode) {
+  /* No-op if already in this mode -- same defensive fix as spi2_set_baud_div() after
+   * the real GUI-freeze bug (see kernel/spi.c), applied here too even though bus R
+   * isn't driven in a tight per-frame loop today: cheap, and avoids the same class of
+   * unnecessary repeated SPE disable/enable if that ever changes. */
+  if (mode == current_mode) {
+    return;
+  }
+  current_mode = mode;
+
   /* CPOL/CPHA must only be changed while SPE is disabled (RM0434), same rule as BR. */
   SPI1->CR1 &= ~SPI_CR1_SPE;
   if (mode == SPI1_MODE0) {
@@ -56,11 +72,19 @@ void spi1_transfer(const uint8_t *tx, uint8_t *rx, size_t len) {
   volatile uint8_t *dr = (volatile uint8_t *)&SPI1->DR;
 
   for (size_t i = 0; i < len; i++) {
+    uint32_t start = systick_millis();
     while (!(SPI1->SR & SPI_SR_TXE_Msk)) {
+      if (systick_millis() - start > SPI1_TIMEOUT_MS) {
+        return;
+      }
     }
     *dr = tx ? tx[i] : 0xFFU;
 
+    start = systick_millis();
     while (!(SPI1->SR & SPI_SR_RXNE_Msk)) {
+      if (systick_millis() - start > SPI1_TIMEOUT_MS) {
+        return;
+      }
     }
     uint8_t received = *dr;
     if (rx) {
@@ -68,6 +92,10 @@ void spi1_transfer(const uint8_t *tx, uint8_t *rx, size_t len) {
     }
   }
 
+  uint32_t start = systick_millis();
   while (SPI1->SR & SPI_SR_BSY_Msk) {
+    if (systick_millis() - start > SPI1_TIMEOUT_MS) {
+      return;
+    }
   }
 }

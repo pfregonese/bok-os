@@ -1,12 +1,24 @@
 #include "spi.h"
 #include "gpio.h"
 #include "stm32wb55xx.h"
+#include "systick.h"
 
 #define SPI2_AF 5U
+
+/* Generous relative to real byte-transfer time at any baud this bus ever runs (worst
+ * case, 2MHz div32, is still microseconds/byte) -- this exists purely as a last-resort
+ * backstop so a wedged SPI peripheral degrades to one corrupted/skipped frame instead
+ * of hanging the calling task (and therefore the whole GUI, since task_gui is the only
+ * thing that ever un-blocks it) forever. Added after a real confirmed-on-hardware
+ * freeze -- see spi2_set_baud_div()'s comment for the actual root cause found; this is
+ * defense in depth on top of that fix, not a replacement for it. */
+#define SPI2_TIMEOUT_MS 50U
 
 static const GpioPin SPI2_SCK = {GPIOD, 1};
 static const GpioPin SPI2_MISO = {GPIOC, 2};
 static const GpioPin SPI2_MOSI = {GPIOB, 15};
+
+static Spi2BaudDiv current_div = SPI2_BR_DIV16; /* matches spi2_init()'s reset value */
 
 void spi2_init(void) {
   gpio_init_af(&SPI2_SCK, SPI2_AF, GPIO_PULL_NONE);
@@ -34,6 +46,21 @@ void spi2_init(void) {
 }
 
 void spi2_set_baud_div(Spi2BaudDiv div) {
+  /* No-op if this is already the active speed -- real bug found 2026-12-31: every
+   * display_flush() call (now happening continuously, ~30 times/sec, once the GUI's
+   * redraw loop exists -- a usage pattern no earlier milestone ever exercised) called
+   * this unconditionally, disabling and re-enabling SPE roughly 240 times/sec even
+   * though the speed never actually changes in that loop (only entering the Files
+   * screen, which touches the SD card, ever needs a real speed switch). Confirmed on
+   * real hardware: the GUI rendered correctly for a while, then stopped responding to
+   * any input entirely while a separate scheduler task kept running -- consistent with
+   * task_gui hanging inside this repeated disable/re-enable cycle rather than a logic
+   * bug in the menu/screen code itself (which has no unbounded loops). */
+  if (div == current_div) {
+    return;
+  }
+  current_div = div;
+
   /* BR must only be changed while SPE is disabled (RM0434). */
   SPI2->CR1 &= ~SPI_CR1_SPE;
   SPI2->CR1 = (SPI2->CR1 & ~SPI_CR1_BR_Msk) | ((uint32_t)div << SPI_CR1_BR_Pos);
@@ -48,11 +75,19 @@ void spi2_transfer(const uint8_t *tx, uint8_t *rx, size_t len) {
   volatile uint8_t *dr = (volatile uint8_t *)&SPI2->DR;
 
   for (size_t i = 0; i < len; i++) {
+    uint32_t start = systick_millis();
     while (!(SPI2->SR & SPI_SR_TXE_Msk)) {
+      if (systick_millis() - start > SPI2_TIMEOUT_MS) {
+        return;
+      }
     }
     *dr = tx ? tx[i] : 0xFFU;
 
+    start = systick_millis();
     while (!(SPI2->SR & SPI_SR_RXNE_Msk)) {
+      if (systick_millis() - start > SPI2_TIMEOUT_MS) {
+        return;
+      }
     }
     uint8_t received = *dr;
     if (rx) {
@@ -60,6 +95,10 @@ void spi2_transfer(const uint8_t *tx, uint8_t *rx, size_t len) {
     }
   }
 
+  uint32_t start = systick_millis();
   while (SPI2->SR & SPI_SR_BSY_Msk) {
+    if (systick_millis() - start > SPI2_TIMEOUT_MS) {
+      return;
+    }
   }
 }

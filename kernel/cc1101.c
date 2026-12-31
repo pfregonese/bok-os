@@ -45,9 +45,23 @@ static void cs_deselect(void) {
  * confirmed CC1101 datasheet section 10, right after CSn is first pulled low; the SRES
  * manual-reset procedure (section 19.1.2) requires the same wait again afterward, since
  * it restarts the crystal same as any other reset. SO is the same physical pin as SPI1
- * MISO (PB4) -- spi1_miso_level() reads it directly via GPIO IDR. */
+ * MISO (PB4) -- spi1_miso_level() reads it directly via GPIO IDR.
+ *
+ * Timeout added after a real confirmed hang elsewhere (kernel/spi.c's
+ * spi2_set_baud_div()): this call happens every single frame the Sub-GHz screen is
+ * open (cc1101_read_rssi_dbm() -> read_register() -> this), the same "new, never
+ * exercised at this frequency before the GUI existed" risk pattern, and it's a bare
+ * GPIO poll that spi1_transfer()'s own timeout can't cover since it runs before that
+ * call even starts. Bails out rather than risking a second way to wedge task_gui
+ * forever. */
+#define WAIT_SO_LOW_TIMEOUT_MS 50U
+
 static void wait_for_so_low(void) {
+  uint32_t start = systick_millis();
   while (spi1_miso_level()) {
+    if (systick_millis() - start > WAIT_SO_LOW_TIMEOUT_MS) {
+      return;
+    }
   }
 }
 
