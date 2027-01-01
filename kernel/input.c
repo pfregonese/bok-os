@@ -15,6 +15,7 @@ static struct {
   volatile bool down;
   bool was_long;
   uint32_t since, next_repeat;
+  bool ignored;
 } state[ButtonCount];
 
 static void push(Button b, InputType t) {
@@ -26,10 +27,16 @@ static void push(Button b, InputType t) {
 }
 
 void input_scan(void) {
+  static bool started;
   uint32_t now = systick_millis();
   for (int i = 0; i < ButtonCount; i++) {
     Button b = (Button)i;
     bool raw = button_pressed(b);
+    if (!started || state[i].ignored) {
+      /* Held since before startup (Back turns the device on): not meant for the GUI. */
+      state[i].ignored = raw;
+      continue;
+    }
     state[i].count = raw != state[i].down ? state[i].count + 1 : 0;
     if (state[i].count >= DEBOUNCE_SCANS) {
       state[i].count = 0;
@@ -52,6 +59,7 @@ void input_scan(void) {
       }
     }
   }
+  started = true;
 }
 
 bool input_get(InputEvent *out) {

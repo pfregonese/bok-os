@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "apps.h"
 #include "display.h"
 #include "light.h"
 #include "notify.h"
@@ -228,9 +229,9 @@ void nav_frame(void) {
     } else if (!pressed_here[e.button]) {
       continue;
     }
-    if (e.type == InputLong && e.button == ButtonBack && depth > 2) {
+    if (e.type == InputLong && e.button == ButtonBack && stack[depth - 1] != &TURN_OFF_SCREEN) {
       notify_haptic(30);
-      nav_home();
+      nav_push(&TURN_OFF_SCREEN);
       continue;
     }
     stack[depth - 1]->event(&e);

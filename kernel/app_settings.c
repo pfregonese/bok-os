@@ -1,4 +1,5 @@
 #include "apps.h"
+#include "display.h"
 #include "notify.h"
 #include "settings.h"
 #include "storage.h"
@@ -46,6 +47,56 @@ static void update_event(const InputEvent *e) {
 }
 static const Screen UPDATE_SCREEN = {NULL, NULL, update_draw, update_event, false};
 
+/* ---- turn off: from Settings, or by holding Back anywhere ---- */
+
+static void turn_off_draw(void) {
+  bool usb = battery_usb_power() == UsbPresent;
+  text_bold(36, 3, "Turn off?", Black);
+  HenPose asleep = {.step = -1, .asleep = true};
+  hen_draw(8, 15, &asleep);
+  text_draw(50, 22, usb ? "Unplug USB" : "To turn on,", Black);
+  text_draw(50, 33, usb ? "first" : "hold Back", Black);
+  ui_hint("Home", NULL, usb ? NULL : "Turn off");
+}
+
+static void turn_off_now(void) {
+  notify_silence();
+  canvas_clear();
+  text_big(64 - text_width("Bye!"), 24, "Bye!", 2, Black);
+  display_flush(canvas_buffer());
+  delay_ms(900);
+  /* A button still held down would turn it straight back on. */
+  for (int i = 0; i < 50; i++) {
+    bool held = false;
+    for (int b = 0; b < ButtonCount; b++) {
+      held = held || input_held((Button)b);
+    }
+    if (!held) {
+      break;
+    }
+    delay_ms(100);
+  }
+  battery_disconnect();
+  delay_ms(1000);
+  ui_toast("Couldn't turn off");
+}
+
+static void turn_off_event(const InputEvent *e) {
+  if (ui_tap(e, ButtonRight) || ui_tap(e, ButtonOk)) {
+    if (battery_usb_power() == UsbPresent) {
+      ui_toast("Unplug USB first");
+    } else {
+      turn_off_now();
+    }
+  } else if (ui_tap(e, ButtonLeft)) {
+    nav_home();
+  } else if (ui_tap(e, ButtonBack)) {
+    nav_pop();
+  }
+}
+
+const Screen TURN_OFF_SCREEN = {NULL, NULL, turn_off_draw, turn_off_event, false};
+
 /* ---- list ---- */
 
 typedef enum {
@@ -59,12 +110,13 @@ typedef enum {
   Torch,
   UpdateMode,
   Restart,
+  TurnOff,
   SettingCount
 } Setting;
 
 static const char *const LABELS[SettingCount] = {"Brightness", "Contrast", "Screen off", "Vibration",
                                                  "Sound",      "LED",      "Set time",   "Flashlight",
-                                                 "Update mode", "Restart"};
+                                                 "Update mode", "Restart",  "Turn off"};
 static List list = {.count = SettingCount};
 static bool dirty;
 
@@ -189,6 +241,9 @@ static void settings_event(const InputEvent *e) {
     case Restart:
       settings_leave();
       sys_restart();
+    case TurnOff:
+      nav_push(&TURN_OFF_SCREEN);
+      break;
     default:
       break;
     }

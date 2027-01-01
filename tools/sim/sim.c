@@ -8,7 +8,7 @@
  *   press <up|down|left|right|ok|back>    tap            hold <button> <ms>   press and hold
  *   wait <ms>                             run frames     shot <name>          save a frame
  *   boot x <frame>                        boot animation up to that frame
- *   set <card|tag|ir|rtc|gauge|idle> <n>  change the pretend hardware
+ *   set <card|tag|ir|rtc|gauge|usb> <n>   change the pretend hardware
  *   mash <count> <seed>                   random input, for crash hunting
  */
 #include "apps.h"
@@ -62,6 +62,9 @@ bool sys_recovered_from_crash(void) { return false; }
 void sys_enter_update_mode(void) { if (mashing) longjmp(restarted, 1); puts("-> update mode"); exit(0); }
 void sys_restart(void) { if (mashing) longjmp(restarted, 1); puts("-> restart"); exit(0); }
 void battery_read(BatteryInfo *b) { *b = (BatteryInfo){has_gauge, 82, 4012, -96, 27, 98}; }
+static int has_usb;
+UsbPower battery_usb_power(void) { return has_usb ? UsbPresent : UsbAbsent; }
+void battery_disconnect(void) { if (mashing) longjmp(restarted, 1); puts("-> off"); exit(0); }
 bool rtc_get(DateTime *t) {
   uint32_t s = now_us / 1000000 + 32;
   *t = (DateTime){2027, 1, 1, 18, 42 + (int)(s / 60 % 10), (int)(s % 60)};
@@ -187,7 +190,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(a, "set")) {
       if (!strcmp(b, "card")) has_card = v; else if (!strcmp(b, "tag")) has_tag = v;
       else if (!strcmp(b, "ir")) has_ir = v; else if (!strcmp(b, "rtc")) has_rtc = v;
-      else if (!strcmp(b, "gauge")) has_gauge = v;
+      else if (!strcmp(b, "gauge")) has_gauge = v; else if (!strcmp(b, "usb")) has_usb = v;
     } else if (!strcmp(a, "mash")) {
       static int i;
       srand((unsigned)v);

@@ -3,7 +3,7 @@
 
 /* Every screen reachable from the menu. */
 extern const Screen HOME_SCREEN, MENU_SCREEN, SUBGHZ_SCREEN, IR_SCREEN, NFC_SCREEN, FILES_SCREEN,
-    CLOCK_SCREEN, GAMES_SCREEN, SETTINGS_SCREEN, ABOUT_SCREEN, SET_TIME_SCREEN;
+    CLOCK_SCREEN, GAMES_SCREEN, SETTINGS_SCREEN, ABOUT_SCREEN, SET_TIME_SCREEN, TURN_OFF_SCREEN;
 
 /* kernel/hen.c: the mascot. Poses combine freely. */
 typedef struct {

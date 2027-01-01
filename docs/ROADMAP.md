@@ -296,12 +296,14 @@ hardware features have **not been reported on one by one**, so they stay uncheck
 - [ ] NFC card detection. Also fixed: `spi1_init()` left its remembered SPI mode stale
 - [ ] Files, text/hex viewer, settings saved to SD, both games
 - [ ] Update mode from Settings, or by holding Left while starting
+- [ ] Turning off: hold Back anywhere, or Settings > Turn off (BQ25896 ship mode). Hold Back to
+      turn on again
 - [ ] Watchdog and crash recovery; three crashes in a row go to the ROM bootloader
 
 The boot check no longer writes to the SD card. It used to overwrite and restore raw block 1000
 on every start, which could have damaged a card if power was lost at the wrong moment.
 
-Not done: NFC UID reading, Sub-GHz decoding, USB serial, software power-off.
+Not done: NFC UID reading, Sub-GHz decoding, USB serial.
 
 ## Explicitly deferred / stretch goals
 - BLE via the M0+ radio core's IPCC protocol (ST's AN5289 documents the mailbox interface).
