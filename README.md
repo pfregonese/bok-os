@@ -15,8 +15,8 @@ mappings and sanity-checking register use.
 Milestones 0-4 (clock, GPIO, display, preemptive scheduler, SD + FatFs) are confirmed on real
 hardware, as are first slices of the CC1101, IR and NFC drivers. Milestone 7 (2027-01-01)
 rebuilt the GUI and added the backlight, battery, clock, sound, infrared learn/replay, games
-and crash recovery. It runs clean in the desktop simulator and is **awaiting confirmation on
-real hardware**. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for details and
+and crash recovery. It runs on a real Flipper; the individual hardware features still need
+confirming one by one. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for details and
 [`docs/HARDWARE.md`](docs/HARDWARE.md) for the chip notes.
 
 ## Hard constraints (read before touching the linker script or startup code)

@@ -279,8 +279,11 @@ you actually navigate and use.
 in analog mode and every press was ignored. The menu drew and looked frozen. The SPI changes
 made for the "freeze" on 2026-12-30 are harmless, but were probably not its cause.
 
-Everything below builds, passes random-input runs in `tools/sim`, and is flashed. **None of it
-is confirmed on real hardware yet.** Check off after testing on the device:
+Everything below builds and passes random-input runs in `tools/sim`. On 2027-01-01 it ran on a
+real Flipper and the look of the GUI was approved, after a second pass that drew the hen and
+home scene with two-pixel lines: single-pixel ones were hard to see on the LCD. The individual
+hardware features have **not been reported on one by one**, so they stay unchecked:
+- [x] Runs on the device: boot animation, home screen, overall look
 - [ ] Buttons: debounced, with long press and repeat (`kernel/input.c`)
 - [ ] Backlight and RGB LED (LP5562 over the new I2C driver), brightness, auto-off
 - [ ] Battery level and charging (BQ27220)
