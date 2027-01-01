@@ -126,10 +126,10 @@ static void subghz_draw(void) {
     str_add_int(m, best);
     text_right(126, 13, m, Black);
   }
-  text_draw(2, 13, s, Black);
-  text_draw(2, 56, "<", Black);
-  text_center(64, 56, sweeping ? "OK: signal" : "OK: sweep", Black);
-  text_right(126, 56, ">", Black);
+  text_bold(2, 13, s, Black);
+  text_bold(2, 55, "<", Black);
+  text_center(64, 55, sweeping ? "OK: signal" : "OK: sweep", Black);
+  text_right(126, 55, ">", Black);
 }
 
 static void subghz_event(const InputEvent *e) {
@@ -201,7 +201,7 @@ static void nfc_draw(void) {
     str_add_hex2(s, atqa[1]);
     str_add(s, " ");
     str_add_hex2(s, atqa[0]);
-    text_draw(16, 36, s, Black);
+    text_bold(16, 36, s, Black);
     return;
   }
   /* Ripples from the back of the device, and a card drifting towards it */
@@ -210,15 +210,17 @@ static void nfc_draw(void) {
     int r = (f / 2 + i * 8) % 24;
     canvas_clip(13, 52);
     canvas_circle(40, 33, r + 4, Black);
+    canvas_circle(40, 33, r + 5, Black);
   }
   canvas_clip(0, CANVAS_H);
   canvas_round_fill(34, 27, 13, 13, 2, Black);
   int cx = 82 + wave(ui_frame() * 4U, 5);
   canvas_round_fill(cx - 1, 24, 30, 20, 2, White);
   canvas_round_frame(cx, 25, 28, 18, 2, Black);
+  canvas_round_frame(cx + 1, 26, 26, 16, 1, Black);
   canvas_fill(cx + 4, 30, 6, 4, Black);
   canvas_fill(cx + 4, 38, 14, 1, Black);
-  text_center(64, 55, "Hold a card to the back", Black);
+  text_center(64, 55, "Hold card to back", Black);
 }
 
 static void nfc_event(const InputEvent *e) {

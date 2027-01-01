@@ -1,5 +1,6 @@
 #include "apps.h"
 #include "notify.h"
+#include "settings.h"
 #include <stddef.h>
 
 SPRITE(ICON_RADIO, "......##......", "......##......", "..#...##...#..", ".#..#.##.#..#.",
@@ -108,7 +109,7 @@ static void menu_row(int i, int y, bool selected) {
     hop = t < 10U ? wave(t * 12U, 3) : 0;
   }
   canvas_sprite(5, y + 4 - hop, ITEMS[i].icon, false);
-  if (selected && ui_frame() - moved_at >= 10U) {
+  if (selected && !settings.calm && ui_frame() - moved_at >= 10U) {
     ITEMS[i].animate(5, y + 4, ui_frame() - moved_at - 10U);
   }
   text_bold(selected ? 27 : 25, y + 7, ITEMS[i].label, Black);

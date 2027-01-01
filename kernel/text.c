@@ -257,28 +257,50 @@ int text_width(const char *s) {
   return w > 0 ? w - 1 : 0;
 }
 
+int text_bold_width(const char *s) {
+  int n = 0;
+  while (s[n]) {
+    n++;
+  }
+  return text_width(s) + n;
+}
+
 void text_center(int cx, int y, const char *s, Ink ink) {
-  text_draw(cx - text_width(s) / 2, y, s, ink);
+  int w = text_bold_width(s);
+  if (w <= CANVAS_W - 4) {
+    text_bold(cx - w / 2, y, s, ink);
+  } else {
+    text_draw(cx - text_width(s) / 2, y, s, ink);
+  }
 }
 
 void text_right(int right, int y, const char *s, Ink ink) {
-  text_draw(right - text_width(s), y, s, ink);
+  text_bold(right - text_bold_width(s), y, s, ink);
 }
 
 void text_fit(int x, int y, const char *s, int max_w, Ink ink) {
   int end = x + max_w, left, width;
-  if (text_width(s) > max_w) {
-    end -= 6; /* room for the dots */
+  if (text_bold_width(s) > max_w) {
+    end -= 8; /* room for the dots */
   }
   while (*s) {
     lookup(*s, &left, &width);
-    if (x + width > end) {
+    if (x + width + 1 > end) {
       for (int i = 0; i < 3; i++) {
-        canvas_pixel(x + i * 2, y + 6, ink);
+        canvas_fill(x + i * 3, y + 5, 2, 2, ink);
       }
       return;
     }
-    x += glyph(x, y, *s++, 1, false, ink);
+    x += glyph(x, y, *s++, 1, true, ink) + 1;
+  }
+}
+
+void text_pair(int x, int right, int y, const char *label, const char *value, Ink ink) {
+  text_bold(x, y, label, ink);
+  if (x + text_bold_width(label) + 4 + text_bold_width(value) <= right) {
+    text_right(right, y, value, ink);
+  } else {
+    text_draw(right - text_width(value), y, value, ink);
   }
 }
 

@@ -10,7 +10,8 @@ typedef struct {
   uint8_t haptics;
   uint8_t volume; /* 0-4 */
   uint8_t led;
-  uint8_t reserved[2];
+  uint8_t calm; /* 1 = no splash, slides or moving icons; was reserved, so old files read 0 */
+  uint8_t reserved;
   uint16_t best_run;
   uint16_t best_snake;
 } Settings;

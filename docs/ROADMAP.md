@@ -298,6 +298,8 @@ hardware features have **not been reported on one by one**, so they stay uncheck
 - [ ] Update mode from Settings, or by holding Left while starting
 - [ ] Turning off: hold Back anywhere, or Settings > Turn off (BQ25896 ship mode). Hold Back to
       turn on again
+- [ ] Living home screen: feed the hen (Down), night sky, battery reactions; animated menu icons
+- [ ] Bold text throughout, and Settings > Animations to skip the splash, slides and moving icons
 - [ ] Watchdog and crash recovery; three crashes in a row go to the ROM bootloader
 
 The boot check no longer writes to the SD card. It used to overwrite and restore raw block 1000

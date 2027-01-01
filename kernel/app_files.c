@@ -172,7 +172,7 @@ static void row(int i, int y, bool selected) {
     str_add(s, e->size < 1024U ? "B" : kb < 10000U ? "K" : "M");
     text_right(119, y + 3, s, Black);
   }
-  text_fit(17, y + 3, e->name, 102 - (s[0] ? text_width(s) + 4 : 0), Black);
+  text_fit(17, y + 3, e->name, 102 - (s[0] ? text_bold_width(s) + 4 : 0), Black);
 }
 
 static void files_draw(void) {
@@ -191,10 +191,12 @@ static void files_draw(void) {
   }
   ui_header(path[0] ? slash : "SD card", NULL);
   if (st != StorageReady || count == 0) {
-    text_center(64, 32, st == StorageNoCard      ? "No SD card"
-                        : st == StorageUnreadable ? "Can't read this card"
-                                                  : "Empty folder",
-                Black);
+    HenPose puzzled = {.step = -1, .blink = ui_frame() % 90U < 4U};
+    hen_draw(4, 24, &puzzled);
+    text_bold(42, 24, st == StorageNoCard ? "No SD card" : st == StorageUnreadable ? "Can't read it" : "Empty folder", Black);
+    text_bold(42, 37, st == StorageNoCard       ? "Put one in"
+                      : st == StorageUnreadable ? "Needs FAT32"
+                                                : path[0] ? "Back: go up" : "Nothing yet", Black);
     return;
   }
   list_draw(&list, 12, 13, 4, row);

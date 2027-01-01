@@ -118,9 +118,9 @@ static int days_in_month(int y, int m) {
 static void set_draw(void) {
   ui_header("Set time", NULL);
   const int value[5] = {edit.hour, edit.minute, edit.day, edit.month, edit.year};
-  static const unsigned char X[5] = {47, 69, 22, 50, 82};
-  static const unsigned char Y[5] = {18, 18, 38, 38, 38};
-  text_draw(63, 18, ":", Black);
+  static const unsigned char X[5] = {44, 69, 19, 49, 85};
+  static const unsigned char Y[5] = {21, 21, 39, 39, 39};
+  text_bold(62, 21, ":", Black);
   for (int i = 0; i < 5; i++) {
     char s[12] = "";
     if (i == 3) {
@@ -128,8 +128,8 @@ static void set_draw(void) {
     } else {
       str_add_02(s, value[i]);
     }
-    int w = text_width(s);
-    text_draw(X[i], Y[i], s, Black);
+    int w = text_bold_width(s);
+    text_bold(X[i], Y[i], s, Black);
     if (i == field) {
       canvas_round_fill(X[i] - 3, Y[i] - 3, w + 6, 13, 2, Invert);
       int c = X[i] + w / 2, bounce = (int)(ui_frame() / 8U % 2U);

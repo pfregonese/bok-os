@@ -95,7 +95,7 @@ void nav_home(void) {
 /* Slides the front screen over the back one, which drifts at a third of the speed. */
 static const uint8_t *compose(void) {
   uint32_t t = systick_millis() - transition_start;
-  if (transition_dir == 0 || t >= TRANSITION_MS) {
+  if (transition_dir == 0 || settings.calm || t >= TRANSITION_MS) {
     transition_dir = 0;
     return canvas_buffer();
   }
@@ -138,11 +138,12 @@ static void draw_toast(void) {
   int shown = t < 160U ? ease_out((int)(t * 256U / 160U))
               : t > TOAST_MS - 160U ? ease_out((int)((TOAST_MS - t) * 256U / 160U))
                                     : 256;
-  int w = text_width(toast) + 12;
+  bool bold = text_bold_width(toast) <= CANVAS_W - 16;
+  int w = (bold ? text_bold_width(toast) : text_width(toast)) + 12;
   int x = (CANVAS_W - w) / 2, y = CANVAS_H - 18 * shown / 256;
   canvas_round_fill(x - 1, y - 1, w + 2, 17, 2, White);
   canvas_round_fill(x, y, w, 15, 2, Black);
-  text_draw(x + 6, y + 4, toast, White);
+  (bold ? text_bold : text_draw)(x + 6, y + 4, toast, White);
 }
 
 void ui_led(uint8_t r, uint8_t g, uint8_t b, uint32_t ms) {
@@ -274,15 +275,20 @@ bool ui_tap(const InputEvent *e, Button b) {
 void ui_header(const char *title, const char *right) {
   text_bold(2, 1, title, Black);
   if (right) {
-    text_right(126, 1, right, Black);
+    bool fits = text_bold_width(title) + text_bold_width(right) + 8 <= CANVAS_W - 4;
+    if (fits) {
+      text_right(126, 1, right, Black);
+    } else {
+      text_draw(126 - text_width(right), 1, right, Black);
+    }
   }
   canvas_fill(0, 10, CANVAS_W, 1, Black);
 }
 
 static void hint(int x, const char *s) {
-  int w = text_width(s) + 6;
+  int w = text_bold_width(s) + 6;
   canvas_round_fill(x, 53, w, 11, 1, Black);
-  text_draw(x + 3, 55, s, White);
+  text_bold(x + 3, 55, s, White);
 }
 
 void ui_hint(const char *left, const char *center, const char *right) {
@@ -290,10 +296,10 @@ void ui_hint(const char *left, const char *center, const char *right) {
     hint(0, left);
   }
   if (center) {
-    hint((CANVAS_W - text_width(center) - 6) / 2, center);
+    hint((CANVAS_W - text_bold_width(center) - 6) / 2, center);
   }
   if (right) {
-    hint(CANVAS_W - text_width(right) - 6, right);
+    hint(CANVAS_W - text_bold_width(right) - 6, right);
   }
 }
 

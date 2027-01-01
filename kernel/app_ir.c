@@ -104,16 +104,19 @@ static void learn_draw(void) {
     /* Waves arriving from a remote */
     for (int i = 0; i < 4; i++) {
       int x = 92 - (int)((ui_frame() * 2U + (uint32_t)i * 16U) % 64U);
-      canvas_line(x, 25, x - 4, 32, Black);
-      canvas_line(x - 4, 32, x, 39, Black);
+      for (int thick = 0; thick < 2; thick++) {
+        canvas_line(x + thick, 25, x - 4 + thick, 32, Black);
+        canvas_line(x - 4 + thick, 32, x + thick, 39, Black);
+      }
     }
     canvas_round_fill(8, 24, 14, 17, 2, Black);
     canvas_round_frame(100, 20, 14, 25, 2, Black);
+    canvas_round_frame(99, 19, 16, 27, 2, Black);
     canvas_fill(104, 24, 6, 4, Black);
     for (int i = 0; i < 6; i++) {
       canvas_fill(104 + (i % 2) * 4, 31 + (i / 2) * 4, 2, 2, Black);
     }
-    text_center(64, 54, "Press a remote button", Black);
+    text_center(64, 54, "Press a remote key", Black);
     return;
   }
   char s[32];
@@ -152,11 +155,20 @@ static void learn_event(const InputEvent *e) {
 
 static const Screen LEARN_SCREEN = {learn_enter, ir_capture_stop, learn_draw, learn_event, true};
 
+/* A saved button's name, without ".bir". */
+static void label(char *out, int i) {
+  int len = (int)strlen(saved[i].name);
+  out[0] = '\0';
+  str_add_n(out, saved[i].name, len > 4 ? len - 4 : len);
+}
+
 /* ---- delete confirmation ---- */
 
 static void delete_draw(void) {
+  char s[STORAGE_NAME_MAX + 1];
+  label(s, list.selected - 1);
   ui_header("Delete?", NULL);
-  text_center(64, 28, saved[list.selected - 1].name, Black);
+  text_center(64, 28, s, Black);
   ui_hint("Cancel", NULL, "Delete");
 }
 
@@ -181,14 +193,13 @@ static void ir_row(int i, int y, bool selected) {
     text_bold(5, y + 2, "+ Learn a button", Black);
     return;
   }
-  char s[STORAGE_NAME_MAX + 1] = "";
-  int len = (int)strlen(saved[i - 1].name);
-  str_add_n(s, saved[i - 1].name, len > 4 ? len - 4 : len); /* hide ".bir" */
+  char s[STORAGE_NAME_MAX + 1];
+  label(s, i - 1);
   text_fit(5, y + 2, s, 112, Black);
 }
 
 static void ir_draw(void) {
-  ui_header("Infrared", list.selected ? "hold: delete" : NULL);
+  ui_header("Infrared", list.selected ? "hold: del" : NULL);
   list_draw(&list, 12, 13, 4, ir_row);
 }
 

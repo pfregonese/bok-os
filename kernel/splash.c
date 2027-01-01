@@ -3,6 +3,7 @@
 #include "apps.h"
 #include "display.h"
 #include "notify.h"
+#include "settings.h"
 #include "systick.h"
 
 #define FRAME_MS 20
@@ -225,7 +226,7 @@ static bool hen_and_logo(void) {
 void boot_animation(void) {
   canvas_clear();
   shake = 0;
-  if (!egg_drop() && !egg_hatch()) {
+  if (!settings.calm && !egg_drop() && !egg_hatch()) {
     hen_and_logo();
   }
   notify_silence();

@@ -39,10 +39,15 @@ void text_draw(int x, int y, const char *s, Ink ink);
 void text_bold(int x, int y, const char *s, Ink ink);
 void text_big(int x, int y, const char *s, int scale, Ink ink);
 int text_width(const char *s);
+int text_bold_width(const char *s);
+/* Bold, like everything that should be readable at a glance: one-pixel strokes are hard to see
+ * on the real LCD. text_center falls back to thin if bold would be too wide. */
 void text_center(int cx, int y, const char *s, Ink ink);
 void text_right(int right, int y, const char *s, Ink ink);
 /* Cuts off at max_w pixels. */
 void text_fit(int x, int y, const char *s, int max_w, Ink ink);
+/* A label on the left and its value on the right; the value goes thin if space is short. */
+void text_pair(int x, int right, int y, const char *label, const char *value, Ink ink);
 /* Large rounded digits, 11x20 each plus ':' , for clocks. */
 void digits_draw(int x, int y, const char *s, Ink ink);
 int digits_width(const char *s);

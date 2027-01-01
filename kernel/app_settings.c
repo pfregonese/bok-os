@@ -33,9 +33,9 @@ static const Screen TORCH_SCREEN = {torch_enter, torch_leave, torch_draw, torch_
 
 static void update_draw(void) {
   ui_header("Update mode", NULL);
-  text_center(64, 17, "Restarts ready for new", Black);
-  text_center(64, 28, "firmware over USB. The", Black);
-  text_center(64, 39, "screen stays blank.", Black);
+  text_center(64, 17, "Restarts, ready for", Black);
+  text_center(64, 28, "an update by USB.", Black);
+  text_center(64, 39, "The screen is blank.", Black);
   ui_hint("Cancel", NULL, "Continue");
 }
 static void update_event(const InputEvent *e) {
@@ -54,8 +54,8 @@ static void turn_off_draw(void) {
   text_bold(36, 3, "Turn off?", Black);
   HenPose asleep = {.step = -1, .asleep = true};
   hen_draw(8, 15, &asleep);
-  text_draw(50, 22, usb ? "Unplug USB" : "To turn on,", Black);
-  text_draw(50, 33, usb ? "first" : "hold Back", Black);
+  text_bold(48, 22, usb ? "Unplug USB" : "To turn on,", Black);
+  text_bold(48, 33, usb ? "first" : "hold Back", Black);
   ui_hint("Home", NULL, usb ? NULL : "Turn off");
 }
 
@@ -106,6 +106,7 @@ typedef enum {
   Haptics,
   Volume,
   Led,
+  Animations,
   SetTime,
   Torch,
   UpdateMode,
@@ -115,7 +116,7 @@ typedef enum {
 } Setting;
 
 static const char *const LABELS[SettingCount] = {"Brightness", "Contrast", "Screen off", "Vibration",
-                                                 "Sound",      "LED",      "Set time",   "Flashlight",
+                                                 "Sound",      "LED", "Animations", "Set time",   "Flashlight",
                                                  "Update mode", "Restart",  "Turn off"};
 static List list = {.count = SettingCount};
 static bool dirty;
@@ -133,23 +134,21 @@ static void settings_leave(void) {
 
 static void row(int i, int y, bool selected) {
   (void)selected;
-  text_draw(5, y + 3, LABELS[i], Black);
+  const char *value = ">";
+  char s[12] = "";
   switch ((Setting)i) {
   case Brightness:
-    ui_bar(72, y + 3, 45, 7, settings.brightness, 10);
-    break;
   case Contrast:
-    ui_bar(72, y + 3, 45, 7, settings.contrast - 20, 24);
-    break;
   case Volume:
-    if (settings.volume == 0) {
-      text_right(117, y + 3, "Off", Black);
-    } else {
-      ui_bar(72, y + 3, 45, 7, settings.volume, 4);
+    text_bold(5, y + 3, LABELS[i], Black);
+    if (i == Volume && settings.volume == 0) {
+      value = "Off";
+      break;
     }
-    break;
+    ui_bar(77, y + 3, 40, 7, i == Brightness ? settings.brightness : i == Contrast ? settings.contrast - 20 : settings.volume,
+           i == Brightness ? 10 : i == Contrast ? 24 : 4);
+    return;
   case Timeout: {
-    char s[12] = "";
     int t = SETTINGS_TIMEOUTS[settings.timeout];
     if (t == 0) {
       str_add(s, "Never");
@@ -157,18 +156,22 @@ static void row(int i, int y, bool selected) {
       str_add_int(s, t < 60 ? t : t / 60);
       str_add(s, t < 60 ? " sec" : " min");
     }
-    text_right(117, y + 3, s, Black);
+    value = s;
     break;
   }
   case Haptics:
-    text_right(117, y + 3, settings.haptics ? "On" : "Off", Black);
+    value = settings.haptics ? "On" : "Off";
     break;
   case Led:
-    text_right(117, y + 3, settings.led ? "On" : "Off", Black);
+    value = settings.led ? "On" : "Off";
+    break;
+  case Animations:
+    value = settings.calm ? "Less" : "Full";
     break;
   default:
-    text_right(117, y + 3, ">", Black);
+    break;
   }
+  text_pair(5, 117, y + 3, LABELS[i], value, Black);
 }
 
 static void settings_draw(void) {
@@ -195,6 +198,9 @@ static void adjust(Setting s, int d) {
   case Haptics:
     settings.haptics = !settings.haptics;
     break;
+  case Animations:
+    settings.calm = !settings.calm;
+    break;
   case Volume:
     settings.volume = step(settings.volume, d, 0, 4);
     break;
@@ -219,7 +225,7 @@ static void settings_event(const InputEvent *e) {
   }
   Setting s = (Setting)list.selected;
   if (ui_step(e, ButtonRight) || ui_step(e, ButtonLeft)) {
-    bool toggle = s == Haptics || s == Led;
+    bool toggle = s == Haptics || s == Led || s == Animations;
     if (!toggle || e->type == InputPress) {
       adjust(s, e->button == ButtonRight ? 1 : -1);
     }
@@ -227,6 +233,7 @@ static void settings_event(const InputEvent *e) {
     switch (s) {
     case Haptics:
     case Led:
+    case Animations:
       adjust(s, 1);
       break;
     case SetTime:
@@ -303,12 +310,11 @@ static void about_row(int i, int y, bool selected) {
     }
     }
   }
-  text_draw(5, y + 3, NAME[i], Black);
-  text_right(118, y + 3, s, Black);
+  text_pair(5, 118, y + 3, NAME[i], s, Black);
 }
 
 static void about_draw(void) {
-  ui_header("Bok OS", "by pfregonese");
+  ui_header("Bok OS", "pfregonese");
   list_draw(&about, 12, 13, 4, about_row);
 }
 
