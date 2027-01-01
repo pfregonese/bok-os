@@ -54,7 +54,7 @@ LDLIBS := -lgcc
 DRIVERS_C := buttons clock gpio systick usart spi spi1 i2c light battery rtc display sdcard \
              diskio storage cc1101 ir nfc input notify heap task sys libc_shim main
 # No hardware access in these, so they also build on a computer (tools/sim).
-UI_C := canvas text ui str settings ir_decode hen app_home app_menu app_radio app_ir \
+UI_C := canvas text ui str settings ir_decode hen splash app_home app_menu app_radio app_ir \
         app_files app_clock app_games app_settings
 SRCS_C := $(DRIVERS_C:%=kernel/%.c) $(UI_C:%=kernel/%.c)
 VENDOR_SRCS_C := vendor/fatfs/source/ff.c vendor/fatfs/source/ffunicode.c

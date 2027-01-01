@@ -19,5 +19,5 @@ void hen_draw(int x, int y, const HenPose *pose);
 
 uint32_t random_below(uint32_t n);
 
-/* Boot animation. Blocks for about 1.5 seconds. */
+/* kernel/splash.c: startup animation. Blocks for about 4 seconds, or until OK is pressed. */
 void boot_animation(void);

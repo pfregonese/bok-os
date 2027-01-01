@@ -43,6 +43,7 @@ static void task_service(void) {
 static void task_gui(void) {
   bool healthy = false;
   sys_watchdog_start();
+  boot_animation(); /* in this task, so the other one can play its sound and vibration */
   nav_push(&HOME_SCREEN);
   for (;;) {
     nav_frame();
@@ -89,7 +90,6 @@ int main(void) {
   light_backlight((uint8_t)(settings.brightness * 255 / 10));
   check_radios();
   ir_init();
-  boot_animation();
 
   task_create(task_service, 1024);
   task_create(task_gui, 8192); /* FatFs is the deepest caller; see docs/TOOLCHAIN.md */

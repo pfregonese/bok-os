@@ -98,31 +98,3 @@ void hen_draw(int x, int y, const HenPose *p) {
     canvas_fill(flip ? ex : ex - 2, hy + 7, 4, 2, Black); /* clear of the beak */
   }
 }
-
-void boot_animation(void) {
-  /* The hen runs across and leaves the name behind her. */
-  const char *name = "BOK OS";
-  const char *tagline = "it will make you bok";
-  const int tag_w = text_width(tagline) + 20;
-  int name_x = (CANVAS_W - 70) / 2;
-  for (int i = 0; i <= 44; i++) {
-    int hx = -HEN_W + i * 4;
-    canvas_clear();
-    text_big(name_x, 9, name, 2, Black);
-    canvas_fill(hx + 12, 6, CANVAS_W, 22, White); /* not reached yet */
-    canvas_fill(0, 60, CANVAS_W, 2, Black);
-    for (int g = 0; g < 8; g++) { /* dust */
-      if (i > g * 5) {
-        canvas_fill(hx - g * 5, 57 - (g * i) % 4, 2, 2, Black);
-      }
-    }
-    HenPose run = {.step = i / 2};
-    hen_draw(hx, 60 - HEN_H, &run);
-    if (i > 30) {
-      text_bold(64 - tag_w / 2, 40, tagline, Black);
-    }
-    display_flush(canvas_buffer());
-    delay_ms(22);
-  }
-  delay_ms(350);
-}
