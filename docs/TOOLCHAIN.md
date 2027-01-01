@@ -22,6 +22,9 @@ meaningfully changed, try a full power cycle before assuming it's a code regress
 sudo apt install -y gcc-arm-none-eabi gdb-multiarch openocd cmake
 ```
 
+macOS: `brew install arm-none-eabi-gcc dfu-util`. Homebrew's compiler has no C library, which
+is fine: `include/string.h` declares the few functions Bok OS implements itself.
+
 Verify:
 
 ```
@@ -68,6 +71,18 @@ make
 
 Produces `build/bokos.elf`, `build/bokos.bin`, `build/bokos.hex`, and prints a `size` report.
 
+## Looking at the UI without the device
+
+`make sim` builds the real UI and app code for this computer with pretend hardware. Feed it a
+script (commands are listed at the top of `tools/sim/sim.c`) and it saves frames as images:
+
+```
+printf 'wait 1000\npress ok\nwait 500\nshot menu\n' | build/sim /tmp
+echo 'mash 15000 1' | build/sim /tmp     # random input, with address/UB sanitizers on
+```
+
+It can't check timing, drivers or anything electrical.
+
 ## Flashing: two paths, no hardware purchase required for either
 
 ### Path A — USB DFU (no probe needed)
@@ -84,6 +99,9 @@ Install:
 ```
 sudo apt install -y dfu-util
 ```
+
+Easiest way into DFU mode once Bok OS runs: Settings > Update mode, or hold LEFT while it
+starts. If neither works, use the hardware combo below.
 
 Enter DFU mode (per Flipper's docs, the "Hardware Reset + Hardware DFU" combo — works even
 if Flipper's own bootloader is damaged, since it never touches it):

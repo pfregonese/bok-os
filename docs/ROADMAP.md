@@ -274,6 +274,32 @@ you actually navigate and use.
       meantime), and actually opening/viewing a file from the Files browser (OK is
       currently a deliberate no-op there, not a fake "do nothing and call it done").
 
+## Milestone 7 — A GUI worth using (2027-01-01)
+**Found first: the Milestone 6 GUI never called `buttons_init()`**, so the button pins stayed
+in analog mode and every press was ignored. The menu drew and looked frozen. The SPI changes
+made for the "freeze" on 2026-12-30 are harmless, but were probably not its cause.
+
+Everything below builds, passes random-input runs in `tools/sim`, and is flashed. **None of it
+is confirmed on real hardware yet.** Check off after testing on the device:
+- [ ] Buttons: debounced, with long press and repeat (`kernel/input.c`)
+- [ ] Backlight and RGB LED (LP5562 over the new I2C driver), brightness, auto-off
+- [ ] Battery level and charging (BQ27220)
+- [ ] Clock (RTC) and setting the time
+- [ ] Sound and vibration
+- [ ] Sub-GHz signal meter and sweep. Two real bugs fixed: the antenna switch was never set
+      (the chip was isolated from the antenna), and the synthesizer was never calibrated. The
+      -115dBm "confirmed" in Milestone 5 was therefore only the chip's own noise
+- [ ] Infrared learn, save and replay
+- [ ] NFC card detection. Also fixed: `spi1_init()` left its remembered SPI mode stale
+- [ ] Files, text/hex viewer, settings saved to SD, both games
+- [ ] Update mode from Settings, or by holding Left while starting
+- [ ] Watchdog and crash recovery; three crashes in a row go to the ROM bootloader
+
+The boot check no longer writes to the SD card. It used to overwrite and restore raw block 1000
+on every start, which could have damaged a card if power was lost at the wrong moment.
+
+Not done: NFC UID reading, Sub-GHz decoding, USB serial, software power-off.
+
 ## Explicitly deferred / stretch goals
 - BLE via the M0+ radio core's IPCC protocol (ST's AN5289 documents the mailbox interface).
   Only attempt after everything above is stable — a mistake here risks corrupting the radio

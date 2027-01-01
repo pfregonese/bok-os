@@ -12,14 +12,12 @@ mappings and sanity-checking register use.
 
 ## Status
 
-Milestones 0-4 (clock/GPIO/SysTick, buttons/UART/display/font, preemptive scheduler,
-SD + FatFs storage) are confirmed on real hardware. Milestone 5 (CC1101 Sub-GHz, IR,
-ST25R3916 NFC) has each driver's first real hardware-confirmed slice in; USB device mode
-hasn't started. Milestone 6 (a real GUI — menu, icons, screen navigation, six live app
-screens, animated boot) is built and awaiting its first real-hardware confirmation. See
-[`docs/ROADMAP.md`](docs/ROADMAP.md) for the full milestone-by-milestone detail and
-[`docs/HARDWARE.md`](docs/HARDWARE.md) for the chip/memory-map notes this project is built
-against.
+Milestones 0-4 (clock, GPIO, display, preemptive scheduler, SD + FatFs) are confirmed on real
+hardware, as are first slices of the CC1101, IR and NFC drivers. Milestone 7 (2027-01-01)
+rebuilt the GUI and added the backlight, battery, clock, sound, infrared learn/replay, games
+and crash recovery. It runs clean in the desktop simulator and is **awaiting confirmation on
+real hardware**. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for details and
+[`docs/HARDWARE.md`](docs/HARDWARE.md) for the chip notes.
 
 ## Hard constraints (read before touching the linker script or startup code)
 
@@ -41,7 +39,10 @@ against.
 ## Toolchain
 
 ```
-sudo apt install -y gcc-arm-none-eabi gdb-multiarch openocd cmake
+# Linux
+sudo apt install -y gcc-arm-none-eabi dfu-util
+# macOS
+brew install arm-none-eabi-gcc dfu-util
 ```
 
 See [`docs/TOOLCHAIN.md`](docs/TOOLCHAIN.md) for CMSIS vendoring and flashing/debugging setup.
@@ -50,13 +51,12 @@ See [`docs/TOOLCHAIN.md`](docs/TOOLCHAIN.md) for CMSIS vendoring and flashing/de
 
 ```
 boot/       vector table + reset handler + early clock bring-up
-kernel/     scheduler, memory allocator, every driver (display, SPI, SD/FatFs, CC1101,
-            IR, NFC), and the GUI (menu widget, screen stack, app screens) -- the
-            original plan split drivers into their own top-level directory, but one
-            flat kernel/ ended up simpler in practice for a project this size
+kernel/     scheduler, drivers, the UI framework (canvas.c, text.c, ui.c) and the apps
+            (app_*.c). The Makefile lists which files touch hardware (DRIVERS_C) and
+            which don't (UI_C)
 include/    shared headers
-tools/      OpenOCD config for the optional SWD-probe debugging path (docs/TOOLCHAIN.md)
-            -- not needed to build/flash Bok OS at all, that's all done via USB DFU
+tools/      sim/: runs the real UI code on a computer (make sim); openocd/: config for
+            the optional SWD probe
 docs/       hardware notes, roadmap, toolchain setup
 ```
 
