@@ -12,8 +12,8 @@ typedef struct {
   int step;      /* walking phase, advances 1 per few pixels; -1 = standing */
   bool airborne;
 } HenPose;
-#define HEN_W 26
-#define HEN_H 26
+#define HEN_W 31
+#define HEN_H 31
 /* x, y: top-left of the HEN_W x HEN_H box; the feet touch its last row. */
 void hen_draw(int x, int y, const HenPose *pose);
 

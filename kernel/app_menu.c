@@ -49,11 +49,7 @@ static void menu_row(int i, int y, bool selected) {
     hop = t < 10U ? wave(t * 12U, 3) : 0;
   }
   canvas_sprite(5, y + 4 - hop, ITEMS[i].icon, false);
-  if (selected) {
-    text_bold(27, y + 7, ITEMS[i].label, Black);
-  } else {
-    text_draw(25, y + 7, ITEMS[i].label, Black);
-  }
+  text_bold(selected ? 27 : 25, y + 7, ITEMS[i].label, Black);
 }
 
 static void menu_draw(void) {

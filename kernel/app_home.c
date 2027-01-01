@@ -7,6 +7,7 @@
 #include "sys.h"
 #include "systick.h"
 #include <stddef.h>
+#include <string.h>
 
 typedef enum { Stand, Walk, Peck, Sleep } Mood;
 
@@ -63,31 +64,35 @@ static void think(uint32_t now) {
   }
 }
 
+SPRITE(CLOUD,
+       "........######......",
+       "......####oo####....",
+       "..######oooooo#####.",
+       ".####oooooooooo#####",
+       "###ooooooooooooooo##",
+       "##oooooooooooooooo##",
+       "####################",
+       ".##################.");
+
 static void draw_scene(uint32_t f) {
   /* Drifting clouds */
   for (int i = 0; i < 2; i++) {
     int x = (int)((f / (i ? 9U : 6U) + (uint32_t)i * 80U) % 168U) - 30;
-    int y = 15 + i * 7;
-    canvas_line(x + 3, y + 5, x + 21, y + 5, Black);
-    canvas_line(x + 5, y + 2, x + 8, y, Black);
-    canvas_line(x + 8, y, x + 12, y, Black);
-    canvas_line(x + 12, y, x + 15, y + 2, Black);
-    canvas_line(x + 15, y + 2, x + 20, y + 2, Black);
-    canvas_line(x + 5, y + 2, x + 3, y + 4, Black);
-    canvas_line(x + 20, y + 2, x + 22, y + 4, Black);
+    canvas_sprite(x, 13 + i * 6, &CLOUD, false);
   }
   /* Ground, tufts and seeds */
-  canvas_fill(0, GROUND_Y, CANVAS_W, 1, Black);
+  canvas_fill(0, GROUND_Y, CANVAS_W, 2, Black);
   static const unsigned char TUFT[] = {6, 41, 77, 112};
   for (unsigned i = 0; i < sizeof TUFT; i++) {
     int sway = wave(f * 3U + TUFT[i], 1);
-    int x = TUFT[i];
-    canvas_line(x, GROUND_Y - 1, x - 2 + sway, GROUND_Y - 4, Black);
-    canvas_line(x + 1, GROUND_Y - 1, x + 1 + sway, GROUND_Y - 5, Black);
-    canvas_line(x + 2, GROUND_Y - 1, x + 4 + sway, GROUND_Y - 4, Black);
+    for (int x = TUFT[i]; x < TUFT[i] + 2; x++) {
+      canvas_line(x - 1, GROUND_Y - 1, x - 4 + sway, GROUND_Y - 5, Black);
+      canvas_line(x + 1, GROUND_Y - 1, x + 1 + sway, GROUND_Y - 7, Black);
+      canvas_line(x + 3, GROUND_Y - 1, x + 6 + sway, GROUND_Y - 5, Black);
+    }
   }
   for (int x = 3; x < CANVAS_W; x += 11) {
-    canvas_pixel(x, GROUND_Y + 2 + (x % 3), Black);
+    canvas_fill(x, GROUND_Y + 3 + (x % 2), 2, 1, Black);
   }
 }
 
@@ -128,7 +133,7 @@ static void home_draw(void) {
     s[0] = '\0';
     str_add_int(s, b->percent);
     str_add(s, "%");
-    text_right(107, 1, s, Black);
+    text_bold(107 - text_width(s) - b->percent / 100 - 2, 1, s, Black);
   }
   draw_battery(110, 1);
   if (card_present) { /* SD card */
@@ -160,20 +165,20 @@ static void home_draw(void) {
     pose.asleep = true;
     for (int i = 0; i < 3; i++) {
       int rise = (int)((f / 3U + (uint32_t)i * 9U) % 27U);
-      int zx = dir > 0 ? hen_x + 24 + rise / 3 : hen_x - rise / 3;
-      text_draw(zx + wave((uint32_t)rise * 12U, 2), 44 - rise, rise > 13 ? "Z" : "z", Black);
+      int zx = dir > 0 ? hen_x + 29 + rise / 3 : hen_x - rise / 3;
+      text_bold(zx + wave((uint32_t)rise * 12U, 2), 38 - rise, rise > 13 ? "Z" : "z", Black);
     }
   }
   hen_draw(hen_x, GROUND_Y - HEN_H, &pose);
 
   if (bubble && (int32_t)(now - bubble_until) < 0) {
-    int w = text_width(bubble) + 8;
-    int x = dir > 0 ? hen_x + 24 : hen_x - w + 2;
+    int w = text_width(bubble) + (int)strlen(bubble) + 8;
+    int x = dir > 0 ? hen_x + 28 : hen_x - w + 3;
     x = x < 1 ? 1 : x + w > 127 ? 127 - w : x;
     canvas_round_fill(x, 14, w, 13, 2, White);
     canvas_round_frame(x, 14, w, 13, 2, Black);
-    text_draw(x + 4, 17, bubble, Black);
-    int tail = dir > 0 ? hen_x + 24 : hen_x + 2;
+    text_bold(x + 4, 17, bubble, Black);
+    int tail = dir > 0 ? hen_x + 28 : hen_x + 2;
     tail = tail < x + 3 ? x + 3 : tail > x + w - 6 ? x + w - 6 : tail;
     canvas_fill(tail, 26, 3, 1, White);
     canvas_line(tail - 1, 26, tail, 29, Black);

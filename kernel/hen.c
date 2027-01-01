@@ -5,35 +5,42 @@
 #include "systick.h"
 
 SPRITE(BODY,
-       ".##.....................",
-       "#oo##...................",
-       "#oooo##.....#########...",
-       ".#ooooo#####ooooooooo#..",
-       ".#oooooooooooooooooooo#.",
-       "..#ooooooooooooooooooo#.",
-       "..#ooooo#####ooooooooo#.",
-       "..#oooo#ooooo###oooooo#.",
-       "...#oooo#ooooooo#ooooo#.",
-       "...#ooooo##oooo#ooooo#..",
-       "....##ooooo####oooo##...",
-       "......##ooooooooo##.....",
-       "........#########.......");
+       ".###..........................",
+       "######........................",
+       "##oo####......................",
+       "##oooo####......##########....",
+       "##ooooo########oooooooooo##...",
+       ".##ooooo######ooooooooooo##...",
+       ".##oooooooooooooooooooooo###..",
+       "..##ooooooooooooooooooooo###..",
+       "..##ooooo##oooooo##oooooo###..",
+       "..##ooooo###oooo###oooooo##...",
+       "...##ooooo########ooooooo##...",
+       "...##oooooo######ooooooo##....",
+       "....##ooooooooooooooooo###....",
+       ".....###ooooooooooooo###......",
+       "......################........",
+       "........############..........");
 
 SPRITE(HEAD,
-       "....##.##.....",
-       "...########...",
-       "...#######....",
-       "..##ooooo##...",
-       "..#ooooooo#...",
-       ".#ooooo##oo#..",
-       ".#ooooo##oo##.",
-       ".#ooooooooo#o#",
-       ".#oooooooo####",
-       ".#ooooooo###..",
-       ".#ooooooo###..",
-       ".#oooooooo#...",
-       ".#oooooooo#...",
-       "..oooooooo#...");
+       ".....##..##......",
+       "....########.....",
+       "....########.....",
+       "...##########....",
+       "..###oooooo##....",
+       ".###oooooooo##...",
+       ".##oooooo##o##...",
+       ".##oooooo##o###..",
+       ".##oooooo##o#####",
+       ".##ooooooooo#####",
+       ".##ooooooooo####.",
+       ".##ooooooooo###..",
+       ".##ooooooooo###..",
+       ".##oooooooooo##..",
+       ".##oooooooooo##..",
+       ".##oooooooooo##..",
+       "..oooooooooooo#..",
+       "..ooooooooooo....");
 
 uint32_t random_below(uint32_t n) {
   static uint32_t s = 2463534242U;
@@ -44,21 +51,23 @@ uint32_t random_below(uint32_t n) {
   return s % n;
 }
 
+/* Outlines are two pixels thick: single-pixel lines are hard to see on the real LCD. */
 static void leg(int x, int y, int swing, int lift) {
   canvas_line(x, y, x + swing, y + 4 - lift, Black);
-  canvas_fill(x + swing, y + 4 - lift, 3, 1, Black);
+  canvas_line(x + 1, y, x + 1 + swing, y + 4 - lift, Black);
+  canvas_fill(x + swing, y + 4 - lift, 5, 2, Black);
 }
 
 void hen_draw(int x, int y, const HenPose *p) {
-  int flip = p->mirror;
+  bool flip = p->mirror;
   int bob = p->step >= 0 && (p->step & 1) ? -1 : 0;
   /* Legs first, so the body covers their tops. */
-  int ly = y + 21;
-  static const signed char SWING[4] = {-2, 0, 2, 0};
+  int ly = y + HEN_H - 6;
+  static const signed char SWING[4] = {-3, 0, 3, 0};
   static const signed char LIFT[4] = {0, 0, 0, 2};
   if (!p->asleep) {
     int a = p->step >= 0 ? p->step & 3 : 1, b = p->step >= 0 ? (p->step + 2) & 3 : 1;
-    int l1 = flip ? HEN_W - 13 : 10, l2 = flip ? HEN_W - 17 : 14;
+    int l1 = flip ? HEN_W - 15 : 10, l2 = flip ? HEN_W - 21 : 16;
     if (p->airborne) {
       leg(x + l1, ly - 1, -2, 1);
       leg(x + l2, ly - 1, -2, 1);
@@ -67,38 +76,50 @@ void hen_draw(int x, int y, const HenPose *p) {
       leg(x + l2, ly, flip ? -SWING[b] - 2 : SWING[b], p->step >= 0 ? LIFT[b] : 0);
     }
   }
-  int by = y + 9 + bob + (p->asleep ? 4 : 0);
-  canvas_sprite(flip ? x + 2 : x, by, &BODY, p->mirror);
-  int drop = p->asleep ? 4 : p->head_drop;
-  int hx = 12 + drop / 3, hy = by - 9 + drop;
-  int headx = flip ? x + HEN_W - hx - 14 : x + hx;
-  canvas_sprite(headx, hy, &HEAD, p->mirror);
+  int by = y + 10 + bob + (p->asleep ? 5 : 0);
+  canvas_sprite(flip ? x + HEN_W - 30 : x, by, &BODY, flip);
+  /* Any lower and the open neck would hang out below the body. */
+  int drop = p->asleep ? 4 : p->head_drop > 6 ? 6 : p->head_drop;
+  int hx = 14 + drop / 3, hy = by - 10 + drop;
+  int headx = flip ? x + HEN_W - hx - 17 : x + hx;
+  canvas_sprite(headx, hy, &HEAD, flip);
+  if (drop > 0) { /* the lowered neck covered the chest outline: put it back */
+    const Sprite chest = {5, BODY.rows + 11};
+    canvas_sprite(flip ? x + HEN_W - 30 : x, by + 11, &chest, flip);
+    for (int i = 0; i < 2; i++) { /* and join it to the front of the neck */
+      int top = hx + 13 + i, low = 23 + i;
+      canvas_line(x + (flip ? HEN_W - 1 - top : top), hy + 14, x + (flip ? HEN_W - 1 - low : low),
+                  by + 12, Black);
+    }
+  }
   if (p->blink || p->asleep) {
-    int ex = flip ? headx + 14 - 9 : headx + 7;
-    canvas_fill(ex, hy + 5, 2, 1, White);
-    canvas_fill(ex - 1, hy + 6, 4, 1, Black);
+    int ex = flip ? headx + 6 : headx + 9;
+    canvas_fill(ex, hy + 6, 2, 3, White);
+    canvas_fill(flip ? ex : ex - 2, hy + 7, 4, 2, Black); /* clear of the beak */
   }
 }
 
 void boot_animation(void) {
   /* The hen runs across and leaves the name behind her. */
   const char *name = "BOK OS";
+  const char *tagline = "it will make you bok";
+  const int tag_w = text_width(tagline) + 20;
   int name_x = (CANVAS_W - 70) / 2;
   for (int i = 0; i <= 44; i++) {
     int hx = -HEN_W + i * 4;
     canvas_clear();
-    text_big(name_x, 12, name, 2, Black);
-    canvas_fill(hx + 12, 8, CANVAS_W, 24, White); /* not reached yet */
-    canvas_fill(0, 58, CANVAS_W, 1, Black);
+    text_big(name_x, 9, name, 2, Black);
+    canvas_fill(hx + 12, 6, CANVAS_W, 22, White); /* not reached yet */
+    canvas_fill(0, 60, CANVAS_W, 2, Black);
     for (int g = 0; g < 8; g++) { /* dust */
       if (i > g * 5) {
-        canvas_pixel(hx - g * 5, 56 - (g * i) % 4, Black);
+        canvas_fill(hx - g * 5, 57 - (g * i) % 4, 2, 2, Black);
       }
     }
     HenPose run = {.step = i / 2};
-    hen_draw(hx, 33, &run);
+    hen_draw(hx, 60 - HEN_H, &run);
     if (i > 30) {
-      text_center(64, 40, "it will make you bok", Black);
+      text_bold(64 - tag_w / 2, 40, tagline, Black);
     }
     display_flush(canvas_buffer());
     delay_ms(22);

@@ -69,7 +69,7 @@ static void run_step(void) {
       fence_h[i] = 9 + (int)random_below(7);
     }
     /* A little smaller than she looks, which feels fair. */
-    if (fence_x[i] < 12 + 19 && fence_x[i] + 4 > 12 + 7 && hen_y_q8 / 256 < fence_h[i] - 2) {
+    if (fence_x[i] < 12 + 22 && fence_x[i] + 4 > 12 + 7 && hen_y_q8 / 256 < fence_h[i] - 2) {
       run_over = true;
       int score = distance_q8 / 256 / 10;
       run_record = score > settings.best_run;
@@ -101,7 +101,7 @@ static void run_draw(void) {
     int h = wave((uint32_t)(x + d / 4) * 3U, 5) + wave((uint32_t)(x + d / 4) * 2U, 4);
     canvas_pixel(x, 40 - h, Black);
   }
-  canvas_fill(0, RUN_GROUND, CANVAS_W, 1, Black);
+  canvas_fill(0, RUN_GROUND, CANVAS_W, 2, Black);
   for (int x = 7 - d % 13; x < CANVAS_W; x += 13) {
     canvas_fill(x, RUN_GROUND + 3, 3, 1, Black);
     canvas_pixel(x + 6, RUN_GROUND + 5, Black);
