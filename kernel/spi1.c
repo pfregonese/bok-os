@@ -37,6 +37,9 @@ void spi1_init(void) {
   SPI1->CR2 = SPI_CR2_DS_0 | SPI_CR2_DS_1 | SPI_CR2_DS_2 | SPI_CR2_FRXTH;
 
   SPI1->CR1 |= SPI_CR1_SPE;
+  current_mode = SPI1_MODE0; /* the CR1 write above really did put it back in mode 0; if
+                                this kept saying MODE1, the next spi1_set_mode(MODE1)
+                                would be skipped and NFC would talk in the wrong mode */
 }
 
 void spi1_set_mode(Spi1Mode mode) {

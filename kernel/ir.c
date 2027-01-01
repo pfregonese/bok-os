@@ -1,62 +1,114 @@
 #include "ir.h"
 #include "gpio.h"
 #include "stm32wb55xx.h"
+#include "systick.h"
+#include "task.h"
 
-#define IR_TX_AF 1U /* AF1 = TIM1 on PB9 (and TIM2, elsewhere) -- confirmed against the
-                        real STM32WB55 datasheet's PB9 alternate-function table. */
-
-/* APB2 is 64MHz (same confirmed value used for USART1/SPI1). PSC=0 -> TIM1 counts at
- * 64MHz directly. ARR = round(64e6/38000) - 1 = 1683 -> actual carrier =
- * 64e6/1684 = 38,004.75Hz, ~0.01% off nominal 38kHz -- well within what any real IR
- * receiver's demodulator bandpass tolerates (typically specified in several-percent
- * terms, not fractions of a percent). */
-#define IR_TIM_ARR 1683U
-#define IR_TIM_CCR3_33PCT 556U /* round(0.33 * (ARR+1)) = round(0.33*1684) */
+#define CARRIER_ARR 1683U /* 64MHz / 1684 = 38.0kHz */
+#define CARRIER_CCR 556U  /* 33% duty */
+#define END_GAP_US 20000U
+#define MIN_EDGES 7U
 
 static const GpioPin IR_TX = {GPIOB, 9};
 static const GpioPin IR_RX = {GPIOA, 0};
 
+static IrSignal capture;
+static volatile uint16_t edges; /* edges seen so far, including the first */
+static volatile uint32_t last_edge;
+
+/* OC3M: 110 = PWM mode 1 (carrier), 100 = forced inactive (LED off). The output stage stays
+ * enabled the whole time, so "off" is a driven low rather than a floating pin. */
+static void carrier(bool on) {
+  uint32_t mode = on ? (TIM_CCMR2_OC3M_2 | TIM_CCMR2_OC3M_1) : TIM_CCMR2_OC3M_2;
+  TIM1->CCMR2 = TIM_CCMR2_OC3PE | mode;
+}
+
 void ir_init(void) {
-  gpio_init_af(&IR_TX, IR_TX_AF, GPIO_PULL_NONE);
-  /* Pull-up: a defensive choice, not a confirmed fact about the real receiver's idle
-   * level -- see include/ir.h's header comment. Floating-input risk is the same concern
-   * that turned out to matter for SPI MISO in Milestone 4. */
-  gpio_init_input(&IR_RX, GPIO_PULL_UP);
-
   RCC->APB2ENR |= RCC_APB2ENR_TIM1EN;
-
+  (void)RCC->APB2ENR;
   TIM1->PSC = 0;
-  TIM1->ARR = IR_TIM_ARR;
-  TIM1->CCR3 = IR_TIM_CCR3_33PCT;
+  TIM1->ARR = CARRIER_ARR;
+  TIM1->CCR3 = CARRIER_CCR;
+  carrier(false);
+  /* Only the complementary output is routed on this board. With CC3E=0 and CC3NE=1, OC3N
+   * follows OC3REF directly when CC3NP=0 (RM0434's output-control table; the official
+   * firmware uses the same polarity). */
+  TIM1->CCER = TIM_CCER_CC3NE;
+  TIM1->EGR = TIM_EGR_UG;
+  TIM1->BDTR |= TIM_BDTR_MOE;
+  gpio_init_af(&IR_TX, 1, GPIO_PULL_NONE);
 
-  /* CCMR2: CH3 in PWM mode 1 (OC3M=110), preload enabled (OC3PE) so CCR3 changes don't
-   * glitch the current cycle. CC3S left at reset default (00, output) -- not touched. */
-  TIM1->CCMR2 = (TIM1->CCMR2 & ~TIM_CCMR2_OC3M) | TIM_CCMR2_OC3M_1 | TIM_CCMR2_OC3M_2;
-  TIM1->CCMR2 |= TIM_CCMR2_OC3PE;
-
-  /* CCER: enable the complementary output (CC3NE) -- PB9 is CH3N, not CH3. CC3NP=1 so
-   * CH3N's duty cycle directly matches CCR3/(ARR+1) rather than its complement -- see
-   * include/ir.h's header comment on this specific uncertainty. */
-  TIM1->CCER = (TIM1->CCER & ~(TIM_CCER_CC3E | TIM_CCER_CC3NE | TIM_CCER_CC3NP)) |
-               TIM_CCER_CC3NE | TIM_CCER_CC3NP;
-
-  TIM1->CR1 |= TIM_CR1_ARPE;
-  TIM1->EGR = TIM_EGR_UG; /* force CCR3/ARR shadow registers to load immediately,
-                              rather than waiting for the first natural update event. */
-  TIM1->CR1 |= TIM_CR1_CEN;
-
-  /* BDTR.MOE starts cleared (reset default) -- carrier doesn't reach the pin until
-   * ir_tx_set_enabled(true), even though the counter's already running. */
+  gpio_init_input(&IR_RX, GPIO_PULL_UP);
+  SYSCFG->EXTICR[0] &= ~SYSCFG_EXTICR1_EXTI0; /* line 0 = port A */
+  EXTI->RTSR1 |= EXTI_RTSR1_RT0;
+  EXTI->FTSR1 |= EXTI_FTSR1_FT0;
+  NVIC_SetPriority(EXTI0_IRQn, 2); /* above SysTick/PendSV, so timing isn't delayed */
+  NVIC_EnableIRQ(EXTI0_IRQn);
 }
 
-void ir_tx_set_enabled(bool on) {
-  if (on) {
-    TIM1->BDTR |= TIM_BDTR_MOE;
+void EXTI0_IRQHandler(void) {
+  uint32_t now = micros();
+  EXTI->PR1 = EXTI_PR1_PIF0;
+  bool level = gpio_read(&IR_RX) != 0;
+  uint16_t n = edges;
+  if (n == 0) {
+    if (level) {
+      return; /* a signal starts with the line going low */
+    }
+  } else if (n <= IR_MAX_EDGES) {
+    uint32_t d = now - last_edge;
+    capture.us[n - 1] = d > 0xFFFFU ? 0xFFFFU : (uint16_t)d;
   } else {
-    TIM1->BDTR &= ~TIM_BDTR_MOE;
+    return; /* full: keep what fits */
   }
+  last_edge = now;
+  edges = (uint16_t)(n + 1);
 }
 
-bool ir_rx_read(void) {
-  return gpio_read(&IR_RX) != 0;
+void ir_capture_start(void) {
+  EXTI->IMR1 &= ~EXTI_IMR1_IM0;
+  edges = 0;
+  EXTI->PR1 = EXTI_PR1_PIF0;
+  EXTI->IMR1 |= EXTI_IMR1_IM0;
+}
+
+void ir_capture_stop(void) {
+  EXTI->IMR1 &= ~EXTI_IMR1_IM0;
+}
+
+bool ir_capture_take(IrSignal *out) {
+  /* Order matters: read last_edge before the clock, or an edge in between looks like a
+   * huge gap. */
+  uint32_t last = last_edge;
+  if (edges == 0 || micros() - last < END_GAP_US || last != last_edge) {
+    return false;
+  }
+  ir_capture_stop();
+  uint16_t count = (uint16_t)(edges - 1);
+  bool good = count >= MIN_EDGES;
+  if (good) {
+    out->count = count;
+    for (uint16_t i = 0; i < count; i++) {
+      out->us[i] = capture.us[i];
+    }
+  }
+  ir_capture_start();
+  return good;
+}
+
+void ir_send(const IrSignal *signal) {
+  TIM1->CR1 |= TIM_CR1_CEN;
+  scheduler_lock();
+  /* Deadlines are cumulative, so small per-edge overheads don't add up. */
+  uint32_t deadline = micros();
+  for (uint16_t i = 0; i < signal->count; i++) {
+    carrier((i & 1U) == 0);
+    deadline += signal->us[i];
+    while ((int32_t)(micros() - deadline) < 0) {
+    }
+  }
+  carrier(false);
+  scheduler_enable_preemption();
+  delay_us(60); /* let the last carrier period drain before stopping the timer */
+  TIM1->CR1 &= ~TIM_CR1_CEN;
 }

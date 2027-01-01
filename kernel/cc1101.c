@@ -21,9 +21,12 @@
 
 #define CC1101_STROBE_SIDLE 0x36U
 #define CC1101_STROBE_SRX 0x34U
+#define CC1101_STROBE_SPWD 0x39U
 
 /* Config registers (0x00-0x2E range), single-byte write form: header = addr (R/W=0,
  * burst=0). */
+#define CC1101_REG_IOCFG2 0x00U
+#define CC1101_REG_MCSM0 0x18U
 #define CC1101_REG_FREQ2 0x0DU
 #define CC1101_REG_FREQ1 0x0EU
 #define CC1101_REG_FREQ0 0x0FU
@@ -32,6 +35,7 @@
 
 static const GpioPin CC1101_CS = {GPIOD, 0};
 static const GpioPin CC1101_GDO0 = {GPIOA, 1};
+static const GpioPin RF_SW_0 = {GPIOC, 4};
 
 static void cs_select(void) {
   gpio_clear(&CC1101_CS);
@@ -69,6 +73,7 @@ void cc1101_init(void) {
   gpio_init_output(&CC1101_CS);
   cs_deselect();
   gpio_init_input(&CC1101_GDO0, GPIO_PULL_NONE);
+  gpio_init_output(&RF_SW_0);
 
   spi1_init();
   spi1_set_mode(SPI1_MODE0); /* CC1101's mode -- NFC driver will switch back to mode 2
@@ -132,15 +137,31 @@ bool cc1101_read_part_info(uint8_t *out_partnum, uint8_t *out_version) {
   return partnum == CC1101_PARTNUM_EXPECTED;
 }
 
-void cc1101_set_frequency_433_92mhz(void) {
-  write_register(CC1101_REG_FREQ2, 0x10U);
-  write_register(CC1101_REG_FREQ1, 0xB0U);
-  write_register(CC1101_REG_FREQ0, 0x71U);
+void cc1101_tune(uint32_t khz) {
+  /* Antenna path: the board has separate matching networks for the three bands, picked by
+   * RF_SW_0 (PC4) and the CC1101's own GDO2 output. Without this the chip is isolated from
+   * the antenna and only ever reports its own noise floor. */
+  bool sw0 = khz < 380000U || khz > 500000U;
+  bool gdo2_high = khz > 380000U;
+  if (sw0) {
+    gpio_set(&RF_SW_0);
+  } else {
+    gpio_clear(&RF_SW_0);
+  }
+  strobe(CC1101_STROBE_SIDLE);
+  write_register(CC1101_REG_IOCFG2, gdo2_high ? 0x6FU : 0x2FU); /* constant 1 / constant 0 */
+  uint32_t word = (uint32_t)(((uint64_t)khz << 16) / 26000U); /* 26MHz crystal */
+  write_register(CC1101_REG_FREQ2, (uint8_t)(word >> 16));
+  write_register(CC1101_REG_FREQ1, (uint8_t)(word >> 8));
+  write_register(CC1101_REG_FREQ0, (uint8_t)word);
+  write_register(CC1101_REG_MCSM0, 0x18U); /* calibrate the synthesizer on IDLE -> RX; the
+                                              reset default never calibrates at all */
+  strobe(CC1101_STROBE_SRX);
 }
 
-void cc1101_enter_rx(void) {
+void cc1101_sleep(void) {
   strobe(CC1101_STROBE_SIDLE);
-  strobe(CC1101_STROBE_SRX);
+  strobe(CC1101_STROBE_SPWD);
 }
 
 int cc1101_read_rssi_dbm(void) {

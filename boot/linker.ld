@@ -67,6 +67,14 @@ SECTIONS
     _ebss = .;
   } > RAM1
 
+  /* Survives a reset: not loaded, not zeroed (kernel/sys.c's boot flags). */
+  .noinit (NOLOAD) :
+  {
+    . = ALIGN(4);
+    *(.noinit)
+    . = ALIGN(4);
+  } > RAM1
+
   /* Heap: everything left in RAM1 between the end of .bss and the reserved stack region
    * at the top. _sheap/_eheap are consumed by kernel/heap.c's allocator -- see
    * docs/HARDWARE.md's Milestone 3 section for why a bump allocator, not a free-list, is

@@ -23,6 +23,10 @@ bool task_create(TaskFn fn, size_t stack_size);
  * being called -- tasks share the CPU purely by calling yield() themselves. */
 void scheduler_enable_preemption(void);
 
+/* Stops time-slicing until scheduler_enable_preemption() is called again, for the few
+ * places (IR transmit) that need uninterrupted microsecond timing. Keep it short. */
+void scheduler_lock(void);
+
 /* Internal hook for kernel/systick.c's SysTick_Handler -- not part of the public task
  * API. No-ops if preemption hasn't been enabled or no tasks exist yet. */
 void scheduler_tick(void);

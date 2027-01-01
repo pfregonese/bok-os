@@ -41,7 +41,8 @@
 
 #define XPSR_THUMB_BIT 0x01000000UL
 
-static Task *current_task = NULL;
+/* volatile + used: PendSV_Handler's asm reads it by name and switches it behind C's back. */
+static Task *volatile current_task __attribute__((used)) = NULL;
 static Task *last_task = NULL; /* tail of the circular ring, for appending new tasks */
 static volatile int preemption_enabled = 0;
 
@@ -99,6 +100,10 @@ bool task_create(TaskFn fn, size_t stack_size) {
 
 void scheduler_enable_preemption(void) {
   preemption_enabled = 1;
+}
+
+void scheduler_lock(void) {
+  preemption_enabled = 0;
 }
 
 void scheduler_tick(void) {

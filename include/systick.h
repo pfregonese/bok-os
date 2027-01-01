@@ -13,3 +13,8 @@ void systick_init(void);
 uint32_t systick_millis(void);
 
 void delay_ms(uint32_t ms);
+
+/* Microseconds since boot (wraps after ~71 minutes), safe from any context. */
+uint32_t micros(void);
+/* Busy-wait; for short hardware timing only. */
+void delay_us(uint32_t us);

@@ -1,0 +1,267 @@
+#include "apps.h"
+#include "notify.h"
+#include "settings.h"
+#include "storage.h"
+#include "str.h"
+#include "sys.h"
+#include "systick.h"
+#include <stddef.h>
+
+#ifndef BOKOS_VERSION
+#define BOKOS_VERSION "dev"
+#endif
+
+/* ---- flashlight ---- */
+
+static void torch_enter(void) {
+  ui_force_bright(true);
+}
+static void torch_leave(void) {
+  ui_force_bright(false);
+}
+static void torch_draw(void) { /* a blank LCD lets the most backlight through */
+}
+static void torch_event(const InputEvent *e) {
+  if (ui_tap(e, ButtonBack) || ui_tap(e, ButtonOk)) {
+    nav_pop();
+  }
+}
+static const Screen TORCH_SCREEN = {torch_enter, torch_leave, torch_draw, torch_event, true};
+
+/* ---- update mode ---- */
+
+static void update_draw(void) {
+  ui_header("Update mode", NULL);
+  text_center(64, 17, "Restarts ready for new", Black);
+  text_center(64, 28, "firmware over USB. The", Black);
+  text_center(64, 39, "screen stays blank.", Black);
+  ui_hint("Cancel", NULL, "Continue");
+}
+static void update_event(const InputEvent *e) {
+  if (ui_tap(e, ButtonRight)) {
+    sys_enter_update_mode();
+  } else if (ui_tap(e, ButtonBack) || ui_tap(e, ButtonLeft)) {
+    nav_pop();
+  }
+}
+static const Screen UPDATE_SCREEN = {NULL, NULL, update_draw, update_event, false};
+
+/* ---- list ---- */
+
+typedef enum {
+  Brightness,
+  Contrast,
+  Timeout,
+  Haptics,
+  Volume,
+  Led,
+  SetTime,
+  Torch,
+  UpdateMode,
+  Restart,
+  SettingCount
+} Setting;
+
+static const char *const LABELS[SettingCount] = {"Brightness", "Contrast", "Screen off", "Vibration",
+                                                 "Sound",      "LED",      "Set time",   "Flashlight",
+                                                 "Update mode", "Restart"};
+static List list = {.count = SettingCount};
+static bool dirty;
+
+static void settings_enter(void) {
+  dirty = false;
+}
+
+static void settings_leave(void) {
+  if (dirty) {
+    settings_save();
+    dirty = false;
+  }
+}
+
+static void row(int i, int y, bool selected) {
+  (void)selected;
+  text_draw(5, y + 3, LABELS[i], Black);
+  switch ((Setting)i) {
+  case Brightness:
+    ui_bar(72, y + 3, 45, 7, settings.brightness, 10);
+    break;
+  case Contrast:
+    ui_bar(72, y + 3, 45, 7, settings.contrast - 20, 24);
+    break;
+  case Volume:
+    if (settings.volume == 0) {
+      text_right(117, y + 3, "Off", Black);
+    } else {
+      ui_bar(72, y + 3, 45, 7, settings.volume, 4);
+    }
+    break;
+  case Timeout: {
+    char s[12] = "";
+    int t = SETTINGS_TIMEOUTS[settings.timeout];
+    if (t == 0) {
+      str_add(s, "Never");
+    } else {
+      str_add_int(s, t < 60 ? t : t / 60);
+      str_add(s, t < 60 ? " sec" : " min");
+    }
+    text_right(117, y + 3, s, Black);
+    break;
+  }
+  case Haptics:
+    text_right(117, y + 3, settings.haptics ? "On" : "Off", Black);
+    break;
+  case Led:
+    text_right(117, y + 3, settings.led ? "On" : "Off", Black);
+    break;
+  default:
+    text_right(117, y + 3, ">", Black);
+  }
+}
+
+static void settings_draw(void) {
+  ui_header("Settings", NULL);
+  list_draw(&list, 12, 13, 4, row);
+}
+
+static uint8_t step(uint8_t v, int d, int lo, int hi) {
+  int n = v + d;
+  return (uint8_t)(n < lo ? lo : n > hi ? hi : n);
+}
+
+static void adjust(Setting s, int d) {
+  switch (s) {
+  case Brightness:
+    settings.brightness = step(settings.brightness, d, 0, 10);
+    break;
+  case Contrast:
+    settings.contrast = step(settings.contrast, d * 2, 20, 44);
+    break;
+  case Timeout:
+    settings.timeout = step(settings.timeout, d, 0, SETTINGS_TIMEOUT_COUNT - 1);
+    break;
+  case Haptics:
+    settings.haptics = !settings.haptics;
+    break;
+  case Volume:
+    settings.volume = step(settings.volume, d, 0, 4);
+    break;
+  case Led:
+    settings.led = !settings.led;
+    ui_led(0, 0, 120, 400);
+    break;
+  default:
+    return;
+  }
+  dirty = true;
+  settings_apply();
+  notify_haptic(10);
+  if (s == Volume) {
+    notify_tune(TUNE_SCORE);
+  }
+}
+
+static void settings_event(const InputEvent *e) {
+  if (list_event(&list, e)) {
+    return;
+  }
+  Setting s = (Setting)list.selected;
+  if (ui_step(e, ButtonRight) || ui_step(e, ButtonLeft)) {
+    bool toggle = s == Haptics || s == Led;
+    if (!toggle || e->type == InputPress) {
+      adjust(s, e->button == ButtonRight ? 1 : -1);
+    }
+  } else if (ui_tap(e, ButtonOk)) {
+    switch (s) {
+    case Haptics:
+    case Led:
+      adjust(s, 1);
+      break;
+    case SetTime:
+      nav_push(&SET_TIME_SCREEN);
+      break;
+    case Torch:
+      nav_push(&TORCH_SCREEN);
+      break;
+    case UpdateMode:
+      nav_push(&UPDATE_SCREEN);
+      break;
+    case Restart:
+      settings_leave();
+      sys_restart();
+    default:
+      break;
+    }
+  } else if (ui_tap(e, ButtonBack)) {
+    notify_tune(TUNE_BACK);
+    nav_pop();
+  }
+}
+
+const Screen SETTINGS_SCREEN = {settings_enter, settings_leave, settings_draw, settings_event, false};
+
+/* ---- about ---- */
+
+#define ABOUT_ROWS 7
+static List about = {.count = ABOUT_ROWS};
+
+static void about_row(int i, int y, bool selected) {
+  (void)selected;
+  static const char *const NAME[ABOUT_ROWS] = {"Version", "Battery", "Voltage", "Current",
+                                               "Temperature", "Battery life", "Uptime"};
+  const BatteryInfo *b = ui_battery();
+  char s[32] = "";
+  if (i >= 1 && i <= 5 && !b->valid) {
+    str_add(s, "unknown");
+  } else {
+    switch (i) {
+    case 0:
+      str_add(s, BOKOS_VERSION);
+      break;
+    case 1:
+      str_add_int(s, b->percent);
+      str_add(s, b->milliamps > 10 ? "%, charging" : "%");
+      break;
+    case 2:
+      str_add_int(s, b->millivolts);
+      str_add(s, " mV");
+      break;
+    case 3:
+      str_add_int(s, b->milliamps);
+      str_add(s, " mA");
+      break;
+    case 4:
+      str_add_int(s, b->temp_c);
+      str_add(s, " C");
+      break;
+    case 5:
+      str_add_int(s, b->health);
+      str_add(s, "%");
+      break;
+    default: {
+      uint32_t t = systick_millis() / 1000U;
+      str_add_int(s, (int)(t / 3600U));
+      str_add(s, ":");
+      str_add_02(s, (int)(t / 60U % 60U));
+      str_add(s, ":");
+      str_add_02(s, (int)(t % 60U));
+    }
+    }
+  }
+  text_draw(5, y + 3, NAME[i], Black);
+  text_right(118, y + 3, s, Black);
+}
+
+static void about_draw(void) {
+  ui_header("Bok OS", "by pfregonese");
+  list_draw(&about, 12, 13, 4, about_row);
+}
+
+static void about_event(const InputEvent *e) {
+  if (!list_event(&about, e) && ui_tap(e, ButtonBack)) {
+    notify_tune(TUNE_BACK);
+    nav_pop();
+  }
+}
+
+const Screen ABOUT_SCREEN = {NULL, NULL, about_draw, about_event, false};

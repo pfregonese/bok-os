@@ -24,9 +24,6 @@
 
 #include "stm32wb55xx.h"
 
-void SystemInit(void) {
-}
-
 void clock_init(void) {
   /* 1. Enable HSE (32MHz crystal), wait for it to stabilize. */
   RCC->CR |= RCC_CR_HSEON;

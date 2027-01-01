@@ -50,8 +50,6 @@ static const GpioPin DISPLAY_CS = {GPIOC, 11};
 static const GpioPin DISPLAY_DC = {GPIOB, 1};
 static const GpioPin DISPLAY_RST = {GPIOB, 0};
 
-static uint8_t fb[PAGE_COUNT][BYTES_PER_PAGE];
-
 static void cs_select(void) {
   gpio_clear(&DISPLAY_CS);
 }
@@ -111,36 +109,6 @@ void display_init(void) {
   send_cmd(CMD_ON_OFF | 0x01U);                 /* display on -- easy to miss */
   cs_deselect();
 
-  display_clear();
-}
-
-void display_clear(void) {
-  for (int page = 0; page < PAGE_COUNT; page++) {
-    for (int col = 0; col < BYTES_PER_PAGE; col++) {
-      fb[page][col] = 0;
-    }
-  }
-}
-
-void display_set_pixel(int x, int y, bool on) {
-  if (x < 0 || x >= DISPLAY_WIDTH || y < 0 || y >= DISPLAY_HEIGHT) {
-    return;
-  }
-  int page = y / 8;
-  int bit = y % 8;
-  if (on) {
-    fb[page][x] |= (uint8_t)(1U << bit);
-  } else {
-    fb[page][x] &= (uint8_t)~(1U << bit);
-  }
-}
-
-void display_fill_rect(int x, int y, int w, int h, bool on) {
-  for (int row = y; row < y + h; row++) {
-    for (int col = x; col < x + w; col++) {
-      display_set_pixel(col, row, on);
-    }
-  }
 }
 
 void display_set_contrast(uint8_t level) {
@@ -150,14 +118,14 @@ void display_set_contrast(uint8_t level) {
   cs_deselect();
 }
 
-void display_flush(void) {
+void display_flush(const uint8_t *fb) {
   spi2_set_baud_div(SPI2_BR_DIV16); /* see display_init()'s comment -- shared bus */
   for (int page = 0; page < PAGE_COUNT; page++) {
     cs_select();
     send_cmd((uint8_t)(CMD_SET_PAGE | page));
     send_cmd(CMD_SET_COL_MSB);
     send_cmd(CMD_SET_COL_LSB);
-    send_data(fb[page], BYTES_PER_PAGE);
+    send_data(fb + page * BYTES_PER_PAGE, BYTES_PER_PAGE);
     cs_deselect();
   }
 }
