@@ -336,7 +336,7 @@ static void about_row(int i, int y, bool selected) {
       break;
     case 1:
       str_add_int(s, b->percent);
-      str_add(s, b->milliamps > 10 ? "%, charging" : "%");
+      str_add(s, "%");
       break;
     case 2:
       str_add_int(s, b->millivolts);
@@ -370,7 +370,7 @@ static void about_row(int i, int y, bool selected) {
     }
     }
   }
-  text_pair(5, 118, y + 3, NAME[i], s, Black);
+  text_pair(5, 118, y + 3, i == 1 && b->valid && b->milliamps > 10 ? "Charging" : NAME[i], s, Black);
 }
 
 static void about_draw(void) {
