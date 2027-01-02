@@ -97,6 +97,53 @@ static void turn_off_event(const InputEvent *e) {
 
 const Screen TURN_OFF_SCREEN = {NULL, NULL, turn_off_draw, turn_off_event, false};
 
+/* ---- lock: off, simple or PIN ---- */
+
+static List lock_list = {.count = LOCK_MODES};
+
+static void lock_choice_enter(void) {
+  lock_list.selected = settings.lock;
+}
+
+static void lock_choice_row(int i, int y, bool selected) {
+  (void)selected;
+  static const char *const NAME[LOCK_MODES] = {"Off", "Simple", "PIN"};
+  static const char *const HOW[LOCK_MODES] = {"", "Back 3 times", "arrow keys"};
+  if (i == settings.lock) {
+    canvas_round_fill(5, y + 4, 5, 5, 1, Black);
+  } else {
+    canvas_round_frame(5, y + 4, 5, 5, 1, Black);
+  }
+  text_pair(15, 117, y + 3, NAME[i], HOW[i], Black);
+}
+
+static void lock_choice_draw(void) {
+  ui_header("Lock", NULL);
+  list_draw(&lock_list, 12, 13, 3, lock_choice_row);
+  text_center(64, 54, "Hold Up: lock now", Black);
+}
+
+static void lock_choice_event(const InputEvent *e) {
+  if (list_event(&lock_list, e)) {
+    return;
+  }
+  if (ui_tap(e, ButtonOk)) {
+    if (lock_list.selected == LockPin) {
+      nav_push(&SET_PIN_SCREEN); /* also how to change it */
+      return;
+    }
+    settings.lock = (uint8_t)lock_list.selected;
+    settings_save();
+    notify_haptic(15);
+    nav_pop();
+  } else if (ui_tap(e, ButtonBack)) {
+    notify_tune(TUNE_BACK);
+    nav_pop();
+  }
+}
+
+static const Screen LOCK_CHOICE_SCREEN = {lock_choice_enter, NULL, lock_choice_draw, lock_choice_event, false};
+
 /* ---- list ---- */
 
 typedef enum {
@@ -107,6 +154,7 @@ typedef enum {
   Volume,
   Led,
   Animations,
+  Lock,
   SetTime,
   Torch,
   UpdateMode,
@@ -116,7 +164,7 @@ typedef enum {
 } Setting;
 
 static const char *const LABELS[SettingCount] = {"Brightness", "Contrast", "Screen off", "Vibration",
-                                                 "Sound",      "LED", "Animations", "Set time",   "Flashlight",
+                                                 "Sound",      "LED", "Animations", "Lock", "Set time",   "Flashlight",
                                                  "Update mode", "Restart",  "Turn off"};
 static List list = {.count = SettingCount};
 static bool dirty;
@@ -167,6 +215,9 @@ static void row(int i, int y, bool selected) {
     break;
   case Animations:
     value = settings.calm ? "Less" : "Full";
+    break;
+  case Lock:
+    value = settings.lock == LockPin ? "PIN" : settings.lock == LockSimple ? "Simple" : "Off";
     break;
   default:
     break;
@@ -231,6 +282,9 @@ static void settings_event(const InputEvent *e) {
     }
   } else if (ui_tap(e, ButtonOk)) {
     switch (s) {
+    case Lock:
+      nav_push(&LOCK_CHOICE_SCREEN);
+      break;
     case Haptics:
     case Led:
     case Animations:
@@ -264,13 +318,13 @@ const Screen SETTINGS_SCREEN = {settings_enter, settings_leave, settings_draw, s
 
 /* ---- about ---- */
 
-#define ABOUT_ROWS 7
+#define ABOUT_ROWS 8
 static List about = {.count = ABOUT_ROWS};
 
 static void about_row(int i, int y, bool selected) {
   (void)selected;
   static const char *const NAME[ABOUT_ROWS] = {"Version", "Battery", "Voltage", "Current",
-                                               "Temperature", "Battery life", "Uptime"};
+                                               "Temperature", "Battery life", "Uptime", "Hen"};
   const BatteryInfo *b = ui_battery();
   char s[32] = "";
   if (i >= 1 && i <= 5 && !b->valid) {
@@ -299,6 +353,12 @@ static void about_row(int i, int y, bool selected) {
     case 5:
       str_add_int(s, b->health);
       str_add(s, "%");
+      break;
+    case 7:
+      str_add(s, "level ");
+      str_add_int(s, hen_level());
+      str_add(s, ", ");
+      str_add(s, hen_rank(hen_level()));
       break;
     default: {
       uint32_t t = systick_millis() / 1000U;

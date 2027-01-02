@@ -1,7 +1,9 @@
 /* Home: the hen's yard, with the time and battery. */
 #include "apps.h"
+#include "log.h"
 #include "notify.h"
 #include "rtc.h"
+#include "settings.h"
 #include "storage.h"
 #include "str.h"
 #include "sys.h"
@@ -9,12 +11,12 @@
 #include <stddef.h>
 #include <string.h>
 
-typedef enum { Stand, Walk, Peck, Sleep, Seek, Eat } Mood;
+typedef enum { Stand, Walk, Peck, Sleep, Seek, Eat, Scratch, Flap, Dance, Lay } Mood;
 
 #define GROUND_Y 58
 
 static Mood mood;
-static int hen_x = 30, dir = 1;
+static int hen_x = HOME_HEN_X, dir = 1;
 static uint32_t mood_until;
 static uint32_t bubble_until;
 static const char *bubble;
@@ -25,24 +27,51 @@ static bool night;
 /* Corn: Down drops a kernel ahead of her; she trots over and eats it. */
 static int corn_x = -1, corn_y, corn_speed;
 static uint32_t hearts_until;
-static int meals; /* since startup */
+static uint32_t last_meal;
+static bool meals_unsaved;
 
-static const char *const SAYINGS[] = {"bok!",       "bok bok?",   "b'kaw!",    "got corn?",
-                                      "nice radio", "peck peck",  "who's there?", "cluck yeah"};
+/* Things she earns: an egg now and then from level 3, a chick that follows her from level 5. */
+#define EGG_LEVEL 3
+#define DANCE_LEVEL 4
+#define CHICK_LEVEL 5
+static int egg_x = -1;
+static int chick_x = -20;
+
+/* More to say at every level: the first COUNT[level - 1] are known. */
+static const char *const SAYINGS[] = {
+    "bok!",         "bok bok?",     "b'kaw!",       "got corn?",   "nice radio", "peck peck",
+    "who's there?", "cluck yeah",                                      /* 1 Hatchling */
+    "I'm growing!", "look, wings",  "scratch that",                    /* 2 Pullet */
+    "egg-cellent",  "new egg soon", "no peeking",                      /* 3 Layer */
+    "dance time?",  "left foot...", "I got moves",                     /* 4 Dancer */
+    "stay close!",  "mind the kid", "so proud",                        /* 5 Mother hen */
+    "my yard.",     "who's boss?",  "pecking order",                   /* 6 Boss hen */
+    "bow, please",  "legen-bok",    "I saw it all"};                   /* 7 Legend */
+static const unsigned char COUNT[HEN_LEVELS] = {8, 11, 14, 17, 20, 23, 26};
 
 static bool charging(void);
+
+static bool hungry(uint32_t now) {
+  return now - last_meal > 600000U; /* ten minutes */
+}
 
 /* Up: a line to suit the moment, or something random. */
 static const char *chatter(void) {
   if (random_below(3) == 0) {
-    if (night) {
-      return "bedtime?";
-    }
     if (charging()) {
       return "charging!";
     }
+    if (hungry(systick_millis())) {
+      return "corn time?";
+    }
+    if (night) {
+      return "bedtime?";
+    }
   }
-  return SAYINGS[random_below(sizeof SAYINGS / sizeof SAYINGS[0])];
+  /* Half the time something from the newest level, so a new level is noticed. */
+  int level = hen_level(), known = COUNT[level - 1];
+  int from = level > 1 && random_below(2) ? COUNT[level - 2] : 0;
+  return SAYINGS[from + (int)random_below((uint32_t)(known - from))];
 }
 
 static void say(const char *text) {
@@ -89,6 +118,30 @@ static void drop_corn(void) {
   mood = Seek;
 }
 
+static void save_meals(void) {
+  if (meals_unsaved) {
+    meals_unsaved = false;
+    settings_save();
+  }
+}
+
+static void level_up(uint32_t now) {
+  static const Note FANFARE[] = {{784, 80}, {784, 80}, {1047, 80}, {1319, 90},
+                                 {0, 30},   {1047, 80}, {1568, 220}, {0, 0}};
+  char s[32] = "Level ";
+  str_add_int(s, hen_level());
+  str_add(s, ": ");
+  str_add(s, hen_rank(hen_level()));
+  ui_toast(s);
+  say("level up!");
+  mood = Dance;
+  mood_until = now + 3500U;
+  notify_tune(FANFARE);
+  notify_haptic(150);
+  ui_led(0, 120, 60, 1500);
+  save_meals();
+}
+
 static void chase_corn(uint32_t now, uint32_t f) {
   if (corn_x < 0) {
     return;
@@ -102,11 +155,27 @@ static void chase_corn(uint32_t now, uint32_t f) {
     if ((int32_t)(now - mood_until) >= 0) {
       static const Note YUM[] = {{880, 40}, {1175, 40}, {1568, 70}, {0, 0}};
       corn_x = -1;
-      meals++;
+      last_meal = now;
+      hearts_until = now + 1500U;
+      int before = hen_level();
+      if (settings.meals < 0xFFFFU) {
+        settings.meals++;
+        meals_unsaved = true;
+      }
+      if (hen_level() > before) {
+        level_up(now);
+        return;
+      }
       mood = Stand;
       mood_until = now + 1500U;
-      hearts_until = now + 1500U;
-      say(meals % 5 == 0 ? "so full!" : meals % 2 ? "yum!" : "more?");
+      static char progress[20];
+      int togo = before < HEN_LEVELS ? hen_meals_for(before + 1) - settings.meals : 0;
+      progress[0] = '\0';
+      str_add_int(progress, togo);
+      str_add(progress, " to go!");
+      say(togo > 0 && togo <= 3 ? progress : settings.meals % 5 == 0 ? "so full!"
+                                         : settings.meals % 2        ? "yum!"
+                                                                     : "more?");
       notify_tune(YUM);
       notify_haptic(20);
     }
@@ -134,12 +203,17 @@ static void chase_corn(uint32_t now, uint32_t f) {
 static void home_enter(void) {
   last_touch = systick_millis();
   card_present = storage_state() == StorageReady;
+  mood_until = last_touch; /* time passed while another screen was open */
   if (sys_recovered_from_crash()) {
+    log_line("recovered from a crash");
     ui_toast("Recovered from a crash");
   }
 }
 
 static void think(uint32_t now) {
+  if (meals_unsaved && now - last_meal > 20000U) {
+    save_meals(); /* in case the battery runs out while she's on screen */
+  }
   if (corn_x >= 0 || (int32_t)(now - mood_until) < 0) {
     return;
   }
@@ -148,7 +222,29 @@ static void think(uint32_t now) {
     mood_until = now + 1000U;
     return;
   }
-  switch (random_below(4)) {
+  if (mood == Lay) {
+    egg_x = hen_x + (dir > 0 ? 2 : HEN_W - 9);
+    hen_x += dir * 4;
+    say("ta-da!");
+    mood = Walk;
+    mood_until = now + 2500U;
+    return;
+  }
+  int level = hen_level();
+  if (level >= EGG_LEVEL && random_below(egg_x < 0 ? 12 : 60) == 0) {
+    mood = Lay;
+    mood_until = now + 2500U;
+    return;
+  }
+  switch (random_below(7)) {
+  case 2:
+    mood = Scratch;
+    mood_until = now + 1600U;
+    break;
+  case 3:
+    mood = level >= DANCE_LEVEL && random_below(2) ? Dance : Flap;
+    mood_until = now + (mood == Dance ? 2200U : 900U);
+    break;
   case 0:
     mood = Stand;
     mood_until = now + 1200U + random_below(1500);
@@ -227,6 +323,26 @@ static void draw_scene(uint32_t f) {
   }
 }
 
+SPRITE(EGG, "..###..", ".#ooo#.", "#ooooo#", "#ooooo#", "#ooooo#", "##ooo##", ".#####.");
+
+/* The chick trots after her, staying a little behind, and hurries when left behind. */
+static void draw_chick(uint32_t f) {
+  if (hen_level() < CHICK_LEVEL) {
+    return;
+  }
+  int want = dir > 0 ? hen_x - 13 : hen_x + HEN_W + 2;
+  want = want < 1 ? 1 : want > CANVAS_W - 13 ? CANVAS_W - 13 : want;
+  int gap = want - chick_x;
+  bool moving = gap > 1 || gap < -1;
+  if (moving && mood != Sleep) {
+    int speed = gap > 24 || gap < -24 ? 2 : (int)(f % 2U);
+    chick_x += gap > 0 ? speed : -speed;
+  }
+  bool left = moving ? gap < 0 : dir < 0;
+  int hop = mood == Dance && f / 5U % 2U ? 3 : 0;
+  chick_draw(chick_x, GROUND_Y - 10 - hop, left, moving && mood != Sleep ? (int)(f / 3U) : -1);
+}
+
 static void draw_battery(int x, int y) {
   const BatteryInfo *b = ui_battery();
   canvas_round_frame(x, y, 15, 8, 1, Black);
@@ -285,7 +401,13 @@ static void home_draw(void) {
     canvas_sprite(corn_x - 3, corn_y, &CORN, false);
   }
 
-  HenPose pose = {.step = -1, .mirror = dir < 0, .blink = f % 90U < 4U};
+  if (egg_x >= 0) {
+    canvas_sprite(egg_x, GROUND_Y - 7, &EGG, false);
+  }
+  draw_chick(f);
+
+  int lift = 0;
+  HenPose pose = {.step = -1, .mirror = dir < 0, .blink = f % 90U < 4U, .crown = hen_level() == HEN_LEVELS};
   if (mood == Walk) {
     if (f % 2U == 0) {
       hen_x += dir;
@@ -302,6 +424,35 @@ static void home_draw(void) {
     if (pose.head_drop > 7) {
       pose.head_drop = 7;
     }
+  } else if (mood == Scratch) { /* kicks up dirt behind her, then has a look */
+    uint32_t phase = f % 28U;
+    pose.step = phase < 18U ? (int)(phase / 3U) : -1;
+    pose.head_drop = phase >= 18U ? 6 : 0;
+    for (int i = 0; i < 3 && phase < 18U; i++) {
+      int t = (int)((phase + (uint32_t)i * 3U) % 9U);
+      int x = (dir > 0 ? hen_x + 10 : hen_x + HEN_W - 10) - dir * (t * 2 + i);
+      canvas_fill(x, GROUND_Y - 2 - t + t * t / 8, 2, 2, Black);
+    }
+  } else if (mood == Flap) {
+    pose.flap = true;
+    pose.airborne = true;
+    lift = 3 + wave(f * 24U, 2);
+  } else if (mood == Dance) { /* hop, hop, turn */
+    uint32_t beat = f / 10U;
+    pose.mirror = (beat / 2U % 2U != 0) != (dir < 0);
+    lift = (int)(f % 10U) < 6 ? 3 : 0;
+    pose.airborne = lift > 0;
+    pose.flap = beat % 4U == 3U;
+    for (int i = 0; i < 2; i++) { /* music */
+      int t = (int)((f + (uint32_t)i * 15U) % 30U);
+      int x = (i ? hen_x - 8 : hen_x + HEN_W + 3) + wave((uint32_t)t * 10U, 2), y = 44 - t / 2;
+      canvas_fill(x, y + 5, 3, 3, Black);
+      canvas_fill(x + 2, y, 2, 6, Black);
+      canvas_fill(x + 4, y, 2, 2, Black);
+    }
+  } else if (mood == Lay) { /* settles down and strains a little */
+    pose.asleep = true;
+    lift = f / 4U % 2U ? 1 : 0;
   } else if (mood == Sleep) {
     pose.asleep = true;
     for (int i = 0; i < 3; i++) {
@@ -310,7 +461,7 @@ static void home_draw(void) {
       text_bold(zx + wave((uint32_t)rise * 12U, 2), 38 - rise, rise > 13 ? "Z" : "z", Black);
     }
   }
-  hen_draw(hen_x, GROUND_Y - HEN_H, &pose);
+  hen_draw(hen_x, GROUND_Y - HEN_H - lift, &pose);
   if ((int32_t)(now - hearts_until) < 0) {
     int rise = (int)(1500U - (hearts_until - now)) / 60;
     for (int i = 0; i < 2; i++) { /* behind her, clear of the speech bubble */
@@ -335,6 +486,12 @@ static void home_draw(void) {
 }
 
 static void home_event(const InputEvent *e) {
+  if (e->button == ButtonUp && e->type == InputLong) {
+    notify_haptic(30);
+    bubble = NULL;
+    ui_lock();
+    return;
+  }
   if (e->type != InputPress) {
     return;
   }
@@ -369,4 +526,4 @@ static void home_event(const InputEvent *e) {
   }
 }
 
-const Screen HOME_SCREEN = {home_enter, NULL, home_draw, home_event, false};
+const Screen HOME_SCREEN = {home_enter, save_meals, home_draw, home_event, false};

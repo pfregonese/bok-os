@@ -6,12 +6,14 @@
  * Time is virtual. Firmware code is free to block in delay_ms(): every frame it shows is
  * queued with the time it was shown at, and site/flipper.js plays the queue back.
  */
+#include "../fake_remote.h"
 #include "apps.h"
 #include "buttons.h"
 #include "cc1101.h"
 #include "display.h"
 #include "ir.h"
 #include "light.h"
+#include "log.h"
 #include "nfc.h"
 #include "notify.h"
 #include "rtc.h"
@@ -123,6 +125,7 @@ void notify_silence(void) {}
 
 /* ---- system ---- */
 
+void log_line(const char *text) { (void)text; }
 void sys_watchdog_feed(void) {}
 bool sys_recovered_from_crash(void) { return false; }
 void sys_enter_update_mode(void) { state = 3; __builtin_trap(); } /* the page catches these */
@@ -161,15 +164,42 @@ int cc1101_read_rssi_dbm(void) { /* someone nearby keeps pressing a 433.92MHz re
   return -101 + (int)random_below(6) + (lift > 0 ? lift : 0);
 }
 
+/* The same neighbour's remote, when listening for remotes. */
+static bool listening;
+static uint64_t air_us;
+void cc1101_listen(uint32_t khz) { tuned = khz; listening = true; air_us = now_us; }
+void cc1101_listen_stop(void) { listening = false; }
+bool cc1101_next_pulse(bool *level, uint32_t *us) {
+  static uint16_t p[FAKE_MAX];
+  static int n, i;
+  static bool on;
+  if (!listening || air_us >= now_us) return false;
+  uint32_t t = (uint32_t)(air_us / 1000U) % 5200U;
+  if (tuned == 433920U && t > 2600U && t < 3700U) {
+    if (i >= n) { n = fake_remote(FakePt2262, 0x5A3C71, p); i = 0; }
+    *level = !(i & 1);
+    *us = p[i++];
+    on = *level;
+  } else {
+    i = n;
+    on = !on;
+    *level = on;
+    *us = 30 + random_below(500);
+  }
+  air_us += *us;
+  return true;
+}
+
 static uint32_t nfc_since, ir_since;
 static bool ir_listening;
 void nfc_init(void) {}
 void nfc_reset(void) {}
 bool nfc_field_on_iso14443a(void) { nfc_since = systick_millis(); return true; }
-bool nfc_poll_for_tag(uint8_t *b, uint8_t *n) { /* a card arrives after 3s, stays for 5 */
-  b[0] = 0x44; b[1] = 0; *n = 2;
+CardResult nfc_read_card(NfcCard *c) { /* a card arrives after 3s, stays for 5 */
   uint32_t t = (systick_millis() - nfc_since) % 11000U;
-  return t > 3000U && t < 8000U;
+  if (t < 3000U || t > 8000U) return CardNone;
+  *c = (NfcCard){{0x04, 0xB0, 0x4B, 0x0C, 0x1A, 0x2B, 0x80}, 7, {0x44, 0}, 0x00};
+  return CardFound;
 }
 void ir_capture_start(void) { ir_listening = true; ir_since = systick_millis(); }
 void ir_capture_stop(void) { ir_listening = false; }
@@ -192,7 +222,7 @@ void ir_send(const IrSignal *s) {
 
 /* ---- a small SD card in memory; gone when the page is closed ---- */
 
-#define FILES 24
+#define FILES 32
 static struct { bool used, dir; char path[64]; int len; uint8_t data[1024]; } disk[FILES];
 static bool same(const char *a, const char *b) {
   while (*a && *a == *b) { a++; b++; }
@@ -268,3 +298,21 @@ bool storage_delete(const char *p) {
   return i >= 0;
 }
 bool storage_mkdir(const char *p) { return find(p) >= 0 || add(p, true) >= 0; }
+
+bool storage_rename(const char *from, const char *to) {
+  int i = find(from);
+  size_t len = strlen(from), more = strlen(to);
+  if (i < 0 || (find(to) >= 0 && find(to) != i) || more >= sizeof disk[0].path) return false;
+  for (int k = 0; k < FILES; k++) { /* a folder takes its contents along */
+    char *p = disk[k].path;
+    size_t n = strlen(p);
+    if (!disk[k].used || n <= len || memcmp(p, from, len) != 0 || p[len] != '/') continue;
+    if (more + n - len >= sizeof disk[0].path) return false;
+    char t[sizeof disk[0].path];
+    memcpy(t, to, more);
+    memcpy(t + more, p + len, n - len + 1);
+    memcpy(p, t, sizeof t);
+  }
+  memcpy(disk[i].path, to, more + 1);
+  return true;
+}

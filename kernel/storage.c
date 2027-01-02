@@ -88,3 +88,35 @@ bool storage_mkdir(const char *path) {
   FRESULT r = f_mkdir(path);
   return r == FR_EXIST || ok(r);
 }
+
+bool storage_rename(const char *from, const char *to) {
+  return storage_state() == StorageReady && ok(f_rename(from, to));
+}
+
+bool storage_open(const char *path, bool writing) {
+  return storage_state() == StorageReady &&
+         ok(f_open(&file, path, writing ? FA_CREATE_ALWAYS | FA_WRITE : FA_READ));
+}
+
+int storage_next(void *buf, int len) {
+  UINT got = 0;
+  return ok(f_read(&file, buf, (UINT)len, &got)) ? (int)got : -1;
+}
+
+bool storage_append(const void *buf, int len) {
+  UINT put = 0;
+  return ok(f_write(&file, buf, (UINT)len, &put)) && put == (UINT)len;
+}
+
+bool storage_close(void) {
+  return ok(f_close(&file));
+}
+
+bool storage_size(const char *path, uint32_t *size) {
+  static FILINFO info;
+  if (storage_state() != StorageReady || !ok(f_stat(path, &info)) || (info.fattrib & AM_DIR)) {
+    return false;
+  }
+  *size = info.fsize > 0xFFFFFFFFU ? 0xFFFFFFFFU : (uint32_t)info.fsize;
+  return true;
+}

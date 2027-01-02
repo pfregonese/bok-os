@@ -19,6 +19,13 @@ void nav_home(void);
 /* One frame: input, drawing, transition, backlight, LED. */
 void nav_frame(void);
 
+/* Covers whatever is open with the lock screen, until ui_unlock(). */
+void ui_lock(void);
+void ui_unlock(void);
+bool ui_locked(void);
+/* A button press that came over USB. */
+void ui_press(Button b, bool hold);
+
 /* ---- feedback ---- */
 void ui_toast(const char *text);
 void ui_led(uint8_t r, uint8_t g, uint8_t b, uint32_t ms);
@@ -51,3 +58,8 @@ void list_draw(List *l, int y, int row_h, int rows, void (*row)(int index, int y
 /* True for a tap, or for hold-to-repeat. */
 bool ui_step(const InputEvent *e, Button b);
 bool ui_tap(const InputEvent *e, Button b);
+
+/* kernel/keyboard.c: asks for a short name that is safe to use as a file name. Calls `done`
+ * with it after closing; cancelling just closes. */
+#define KEYBOARD_MAX 20
+void keyboard_open(const char *title, const char *initial, void (*done)(const char *text));

@@ -10,13 +10,15 @@
 #include <stddef.h>
 #include <string.h>
 
-#define STACK_DEPTH 8
+#define STACK_DEPTH 14
 #define TRANSITION_MS 240U
 #define TOAST_MS 1500U
 #define FRAME_MS 28U
+#define LOCKED_TIMEOUT_MS 15000U
 
 static const Screen *stack[STACK_DEPTH];
 static int depth;
+static int lock_depth; /* where the lock screen sits in the stack; 0 = unlocked */
 
 static uint8_t previous[CANVAS_BYTES]; /* the outgoing screen's last frame */
 static uint8_t composed[CANVAS_BYTES];
@@ -69,6 +71,9 @@ void nav_push(const Screen *s) {
 }
 
 static void pop_to(int target) {
+  if (target < lock_depth) {
+    target = lock_depth; /* nothing gets past the lock screen except ui_unlock() */
+  }
   if (target < 1 || depth <= target) {
     return;
   }
@@ -90,6 +95,25 @@ void nav_pop(void) {
 
 void nav_home(void) {
   pop_to(1);
+}
+
+void ui_lock(void) {
+  if (lock_depth == 0 && depth > 0 && depth < STACK_DEPTH) {
+    lock_depth = depth + 1;
+    nav_push(&LOCK_SCREEN);
+  }
+}
+
+void ui_unlock(void) {
+  if (lock_depth) {
+    int below = lock_depth - 1;
+    lock_depth = 0;
+    pop_to(below);
+  }
+}
+
+bool ui_locked(void) {
+  return lock_depth != 0;
 }
 
 /* Slides the front screen over the back one, which drifts at a third of the speed. */
@@ -186,6 +210,9 @@ uint32_t ui_frame(void) {
 static void update_backlight(void) {
   uint32_t idle = systick_millis() - last_input;
   uint32_t timeout = SETTINGS_TIMEOUTS[settings.timeout] * 1000U;
+  if (lock_depth && timeout > LOCKED_TIMEOUT_MS) {
+    timeout = LOCKED_TIMEOUT_MS;
+  }
   int full = settings.brightness * 255 / 10;
   int target = full;
   asleep = false;
@@ -198,6 +225,9 @@ static void update_backlight(void) {
     } else if (idle + 4000U >= timeout) {
       target = full / 3; /* a warning before it goes dark */
     }
+  }
+  if (asleep && settings.lock != LockOff) {
+    ui_lock();
   }
   if (backlight == target) {
     return;
@@ -216,31 +246,41 @@ static void update_backlight(void) {
 
 /* ------------------------------------------------------------------ frame loop ---- */
 
+static void handle(const InputEvent *e) {
+  static bool swallow; /* the press that wakes the screen does nothing else */
+  if (e->type == InputPress) {
+    swallow = asleep;
+  }
+  last_input = systick_millis();
+  asleep = false;
+  if (swallow) {
+    return;
+  }
+  if (e->type == InputPress) {
+    pressed_here[e->button] = true;
+  } else if (!pressed_here[e->button]) {
+    return;
+  }
+  if (e->type == InputLong && e->button == ButtonBack && stack[depth - 1] != &TURN_OFF_SCREEN) {
+    notify_haptic(30);
+    nav_push(&TURN_OFF_SCREEN);
+    return;
+  }
+  stack[depth - 1]->event(e);
+}
+
+void ui_press(Button b, bool hold) {
+  asleep = false; /* a remote press acts at once instead of only waking the screen */
+  handle(&(InputEvent){b, InputPress});
+  handle(&(InputEvent){b, hold ? InputLong : InputShort});
+}
+
 void nav_frame(void) {
   static uint32_t next_frame, next_battery;
 
   InputEvent e;
   while (input_get(&e)) {
-    static bool swallow; /* the press that wakes the screen does nothing else */
-    if (e.type == InputPress) {
-      swallow = asleep;
-    }
-    last_input = systick_millis();
-    asleep = false;
-    if (swallow) {
-      continue;
-    }
-    if (e.type == InputPress) {
-      pressed_here[e.button] = true;
-    } else if (!pressed_here[e.button]) {
-      continue;
-    }
-    if (e.type == InputLong && e.button == ButtonBack && stack[depth - 1] != &TURN_OFF_SCREEN) {
-      notify_haptic(30);
-      nav_push(&TURN_OFF_SCREEN);
-      continue;
-    }
-    stack[depth - 1]->event(&e);
+    handle(&e);
   }
 
   if (frame == 0 || (int32_t)(systick_millis() - next_battery) >= 0) {
@@ -278,15 +318,14 @@ bool ui_tap(const InputEvent *e, Button b) {
 }
 
 void ui_header(const char *title, const char *right) {
-  text_bold(2, 1, title, Black);
+  int room = CANVAS_W - 4;
   if (right) {
-    bool fits = text_bold_width(title) + text_bold_width(right) + 8 <= CANVAS_W - 4;
-    if (fits) {
-      text_right(126, 1, right, Black);
-    } else {
-      text_draw(126 - text_width(right), 1, right, Black);
-    }
+    bool fits = text_bold_width(title) + text_bold_width(right) + 8 <= room;
+    int w = fits ? text_bold_width(right) : text_width(right);
+    (fits ? text_bold : text_draw)(126 - w, 1, right, Black);
+    room -= w + 5;
   }
+  text_fit(2, 1, title, room, Black); /* a long name gets dots instead of running on */
   canvas_fill(0, 10, CANVAS_W, 1, Black);
 }
 

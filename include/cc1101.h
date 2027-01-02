@@ -39,6 +39,13 @@ bool cc1101_read_part_info(uint8_t *out_partnum, uint8_t *out_version);
  * meaningful about 1.2ms later. Receive only: Bok OS never transmits on Sub-GHz. */
 void cc1101_tune(uint32_t khz);
 
+/* Receives on/off-keyed remotes: the chip's raw "carrier on or off" output is timed edge by
+ * edge by an interrupt. cc1101_reset() afterwards before using cc1101_tune() again. */
+void cc1101_listen(uint32_t khz);
+void cc1101_listen_stop(void);
+/* The next finished stretch of carrier on or off. False when none are waiting. */
+bool cc1101_next_pulse(bool *level, uint32_t *us);
+
 /* Lowest-power state; the next chip-select wakes it. */
 void cc1101_sleep(void);
 

@@ -1,6 +1,7 @@
 #include "cc1101.h"
 #include "gpio.h"
 #include "spi1.h"
+#include "stm32wb55xx.h"
 #include "systick.h"
 
 /* Command strobe and status-register addresses, confirmed against the CC1101 datasheet
@@ -157,6 +158,82 @@ void cc1101_tune(uint32_t khz) {
   write_register(CC1101_REG_MCSM0, 0x18U); /* calibrate the synthesizer on IDLE -> RX; the
                                               reset default never calibrates at all */
   strobe(CC1101_STROBE_SRX);
+}
+
+/* ---- listening to remotes ---- */
+
+/* A full frame of background noise is under a thousand edges; if the ring does overflow, the
+ * newest are dropped and the decoder just sees a broken message. */
+#define EDGES 2048U /* a power of two */
+#define LEVEL_BIT 0x8000U
+static volatile uint16_t edges[EDGES]; /* length in us, capped; top bit = carrier was on */
+static volatile uint32_t edge_in, edge_out;
+static uint32_t edge_at;
+
+void EXTI1_IRQHandler(void) {
+  uint32_t now = micros();
+  EXTI->PR1 = EXTI_PR1_PIF1;
+  uint32_t us = now - edge_at;
+  edge_at = now;
+  if (edge_in - edge_out < EDGES) {
+    /* The line has just changed, so the stretch that ended was the opposite of what it reads. */
+    uint16_t was_on = gpio_read(&CC1101_GDO0) ? 0 : LEVEL_BIT;
+    edges[edge_in % EDGES] = (uint16_t)((us > 0x7FFFU ? 0x7FFFU : us) | was_on);
+    edge_in++;
+  }
+}
+
+void cc1101_listen(uint32_t khz) {
+  /* Datasheet register names; values are the usual ones for slow on/off keying in a 270kHz
+   * wide channel, as in the official firmware. */
+  static const uint8_t OOK[][2] = {
+      {0x02, 0x0D}, /* IOCFG0: raw received data on GDO0 */
+      {0x03, 0x47}, /* FIFOTHR */
+      {0x08, 0x32}, /* PKTCTRL0: no packets, continuous */
+      {0x0B, 0x06}, /* FSCTRL1 */
+      {0x10, 0x67}, /* MDMCFG4: 270kHz filter */
+      {0x11, 0x32}, /* MDMCFG3: 3.8kbaud */
+      {0x12, 0x30}, /* MDMCFG2: on/off keying, no sync word */
+      {0x13, 0x00}, /* MDMCFG1 */
+      {0x14, 0x00}, /* MDMCFG0 */
+      {0x19, 0x18}, /* FOCCFG */
+      {0x1B, 0x03}, /* AGCCTRL2 */
+      {0x1C, 0x00}, /* AGCCTRL1 */
+      {0x1D, 0x40}, /* AGCCTRL0 */
+      {0x21, 0xB6}, /* FREND1 */
+  };
+  cc1101_listen_stop();
+  strobe(CC1101_STROBE_SIDLE);
+  for (unsigned i = 0; i < sizeof OOK / sizeof OOK[0]; i++) {
+    write_register(OOK[i][0], OOK[i][1]);
+  }
+  cc1101_tune(khz);
+
+  edge_in = 0;
+  edge_out = 0;
+  edge_at = micros();
+  SYSCFG->EXTICR[0] &= ~SYSCFG_EXTICR1_EXTI1; /* line 1 = port A */
+  EXTI->RTSR1 |= EXTI_RTSR1_RT1;
+  EXTI->FTSR1 |= EXTI_FTSR1_FT1;
+  EXTI->PR1 = EXTI_PR1_PIF1;
+  NVIC_SetPriority(EXTI1_IRQn, 2); /* above SysTick/PendSV, so timing isn't delayed */
+  NVIC_EnableIRQ(EXTI1_IRQn);
+  EXTI->IMR1 |= EXTI_IMR1_IM1;
+}
+
+void cc1101_listen_stop(void) {
+  EXTI->IMR1 &= ~EXTI_IMR1_IM1;
+}
+
+bool cc1101_next_pulse(bool *level, uint32_t *us) {
+  if (edge_out == edge_in) {
+    return false;
+  }
+  uint16_t e = edges[edge_out % EDGES];
+  edge_out++;
+  *level = (e & LEVEL_BIT) != 0;
+  *us = e & 0x7FFFU;
+  return true;
 }
 
 void cc1101_sleep(void) {

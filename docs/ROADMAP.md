@@ -27,7 +27,8 @@ before moving to the next. No milestone is "done" until it survives a power cycl
       restores a working stock boot. Bok OS got flashed (2026-12-30) before this step ever
       ran — the backup's bytes were verified valid, but the *restore path* itself is still
       unverified. Worth doing now, deliberately, rather than discovering it doesn't work
-      under worse circumstances later.
+      under worse circumstances later. `make check-backup` and `make restore` (2027-01-01) are
+      ready for it: restore reads everything back and compares it. Still to do on the device.
 
 ## Milestone 1 — It's alive
 - [x] Vendor CMSIS device headers for STM32WB55 (register definitions only — no HAL app code).
@@ -306,6 +307,24 @@ The boot check no longer writes to the SD card. It used to overwrite and restore
 on every start, which could have damaged a card if power was lost at the wrong moment.
 
 Not done: NFC UID reading, Sub-GHz decoding, USB serial.
+
+## Milestone 8 — More useful, easier to install (2027-01-01)
+Built and checked on a computer (`make test`, the simulator, a pretend bootloader in Chrome).
+**None of it has been confirmed on the device yet.**
+- [ ] NFC: reads a card's type and ID (ISO 14443-A, 4, 7 and 10 bytes).
+- [ ] Sub-GHz "Remotes" view: names PT2262/EV1527, CAME, Nice FLO and rolling-code remotes.
+      Fixed codes are shown; rolling codes are only named, never shown or kept. Listening only.
+- [ ] Infrared: buttons grouped by device, with rename, move and delete.
+- [ ] The hen: seven levels, earned by feeding her. Sayings, a dance, eggs and a chick.
+- [ ] Lock screen: off, simple (Back three times), or a PIN of 4 to 8 arrows.
+- [ ] USB: a serial port with files, log, screenshots, button presses and updates
+      (`kernel/shell.c`, `tools/bok.py`).
+- [ ] A new startup animation, about five seconds, with backlight, LED, sound and vibration.
+- [ ] Web installer: back up, install, verify, and put a backup back, over WebUSB
+      (`site/install.js`). Untested on Windows and Linux, and with a real Flipper.
+
+The PIN keeps casual hands out. It isn't encryption: anyone can take the SD card out, or read the
+chip in DFU mode.
 
 ## Explicitly deferred / stretch goals
 - BLE via the M0+ radio core's IPCC protocol (ST's AN5289 documents the mailbox interface).

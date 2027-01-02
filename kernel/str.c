@@ -40,3 +40,30 @@ void str_add_hex2(char *dst, uint8_t value) {
   char s[3] = {digits[value >> 4], digits[value & 0xFU], '\0'};
   str_add(dst, s);
 }
+
+void str_add_hex(char *dst, uint32_t value, int digits) {
+  while (digits >= 2) {
+    digits -= 2;
+    str_add_hex2(dst, (uint8_t)(value >> (digits * 4)));
+  }
+}
+
+bool str_equal(const char *a, const char *b) {
+  while (*a && *a == *b) {
+    a++;
+    b++;
+  }
+  return *a == *b;
+}
+
+static int folded(char c) {
+  return c >= 'a' && c <= 'z' ? c - 32 : (unsigned char)c;
+}
+
+int str_order(const char *a, const char *b) {
+  while (*a && folded(*a) == folded(*b)) {
+    a++;
+    b++;
+  }
+  return folded(*a) - folded(*b);
+}

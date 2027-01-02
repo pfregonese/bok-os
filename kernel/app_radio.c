@@ -1,14 +1,17 @@
 /* Sub-GHz (receive only) and NFC. */
 #include "apps.h"
 #include "cc1101.h"
+#include "log.h"
 #include "nfc.h"
 #include "notify.h"
 #include "str.h"
+#include "subghz_decode.h"
 #include "systick.h"
 #include <stddef.h>
 #include <string.h>
 
-/* ---- Sub-GHz: a live signal meter on one frequency, or a sweep across its band ---- */
+/* ---- Sub-GHz: a live signal meter on one frequency, a sweep across its band, or listening for
+ * remotes. OK goes round the three. ---- */
 
 static const struct {
   uint32_t khz, sweep_from, sweep_to;
@@ -22,18 +25,25 @@ static const struct {
 #define PLOT_H 30
 
 static int band = 2;
-static bool sweeping;
+typedef enum { Meter, Sweep, Remotes, VIEWS } View;
+static View view;
 static signed char trace[BINS]; /* dBm */
 static signed char peak[BINS];
 static int pos;
 static int best = -128;
+
+static void remotes_start(void);
 
 static void plot_reset(void) {
   memset(trace, -128, sizeof trace);
   memset(peak, -128, sizeof peak);
   pos = 0;
   best = -128;
-  cc1101_tune(BANDS[band].khz);
+  if (view == Remotes) {
+    remotes_start();
+  } else {
+    cc1101_tune(BANDS[band].khz);
+  }
 }
 
 static uint32_t bin_khz(int bin) {
@@ -64,8 +74,107 @@ static void subghz_enter(void) {
   plot_reset();
 }
 
+static void subghz_leave(void) {
+  cc1101_listen_stop();
+  cc1101_sleep();
+}
+
+/* ---- remotes ---- */
+
+static RemoteCode heard;
+static int presses; /* how many separate presses of the same button */
+static uint32_t heard_at;
+static int heard_dbm;
+static int recent_dbm; /* strongest lately: a reading may land in the silence between repeats */
+
+static void remotes_start(void) {
+  subghz_decode_reset();
+  recent_dbm = -127;
+  cc1101_listen(BANDS[band].khz);
+}
+
+static void remotes_poll(void) {
+  int dbm = read_dbm();
+  recent_dbm = dbm > recent_dbm - 3 ? dbm : recent_dbm - 3;
+  bool level;
+  uint32_t us;
+  RemoteCode c;
+  while (cc1101_next_pulse(&level, &us)) {
+    if (!subghz_decode_feed(level, us, &c)) {
+      continue;
+    }
+    uint32_t now = systick_millis();
+    bool same = presses > 0 && c.kind == heard.kind && c.code == heard.code && c.pulses == heard.pulses;
+    bool still_held = same && now - heard_at < 600U;
+    if (!same && c.kind == RemoteUnknown && presses > 0 && heard.kind != RemoteUnknown &&
+        now - heard_at < 1500U) {
+      continue; /* a garbled repeat of the remote we already recognized */
+    }
+    if (!still_held) {
+      presses = same ? presses + 1 : 1;
+      notify_haptic(40);
+      notify_tune(TUNE_FOUND);
+      ui_led(0, 120, 0, 400);
+    }
+    heard = c;
+    heard_at = now;
+    heard_dbm = recent_dbm;
+  }
+}
+
+static void remotes_draw(void) {
+  remotes_poll();
+  char s[40] = "";
+  if (presses == 0) { /* waves reaching an antenna */
+    canvas_fill(63, 26, 2, 20, Black);
+    canvas_round_fill(60, 20, 8, 8, 2, Black);
+    for (int i = 0; i < 3; i++) {
+      int r = 34 - (int)((ui_frame() / 2U + (uint32_t)i * 8U) % 24U);
+      for (int side = -1; side <= 1; side += 2) {
+        int x = 64 + side * r;
+        for (int thick = 0; thick < 2; thick++) {
+          canvas_line(x + thick, 18, x + side * 3 + thick, 24, Black);
+          canvas_line(x + side * 3 + thick, 24, x + thick, 30, Black);
+        }
+      }
+    }
+    text_center(64, 45, "Press a remote", Black);
+    return;
+  }
+  uint32_t since = systick_millis() - heard_at;
+  if (since < 400U) { /* receiving right now */
+    canvas_fill(0, 12, 3, 41, Black);
+  }
+  text_bold(6, 14, subghz_remote_name(&heard), Black);
+  if (heard.kind == RemoteRolling) {
+    text_bold(6, 27, "Changes each press", Black);
+    text_bold(6, 39, "Not stored", Black);
+    return;
+  }
+  if (heard.kind == RemoteUnknown) {
+    str_add_int(s, heard.pulses);
+    str_add(s, " pulses");
+    text_bold(6, 27, s, Black);
+  } else {
+    str_add_hex(s, heard.code, heard.bits == 24 ? 6 : 4);
+    text_big(6, 25, s, 2, Black);
+    s[0] = '\0';
+    str_add_int(s, heard.bits);
+    str_add(s, " bits");
+    text_right(126, 27, s, Black);
+  }
+  s[0] = '\0';
+  str_add(s, "Presses: ");
+  str_add_int(s, presses);
+  text_bold(6, 43, s, Black);
+  s[0] = '\0';
+  str_add_int(s, heard_dbm);
+  str_add(s, " dBm");
+  text_right(126, 43, s, Black);
+}
+
 static void subghz_sample(void) {
-  if (sweeping) {
+  if (view == Sweep) {
     for (int i = 0; i < 8; i++) { /* a full sweep takes 16 frames, about half a second */
       cc1101_tune(bin_khz(pos));
       delay_us(1300);
@@ -90,11 +199,19 @@ static void subghz_sample(void) {
 }
 
 static void subghz_draw(void) {
-  subghz_sample();
   char s[32] = "";
   add_mhz(s, BANDS[band].khz);
   str_add(s, " MHz");
-  ui_header(sweeping ? "Sweep" : "Signal", s);
+  ui_header(view == Sweep ? "Sweep" : view == Meter ? "Signal" : "Remotes", s);
+  text_bold(2, 55, "<", Black);
+  text_center(64, 55, view == Meter ? "OK: sweep" : view == Sweep ? "OK: remotes" : "OK: signal", Black);
+  text_right(126, 55, ">", Black);
+  if (view == Remotes) {
+    remotes_draw();
+    return;
+  }
+  subghz_sample();
+  bool sweeping = view == Sweep;
 
   for (int x = 0; x < BINS; x++) {
     int v = trace[sweeping ? x : (pos + x) % BINS];
@@ -127,9 +244,6 @@ static void subghz_draw(void) {
     text_right(126, 13, m, Black);
   }
   text_bold(2, 13, s, Black);
-  text_bold(2, 55, "<", Black);
-  text_center(64, 55, sweeping ? "OK: signal" : "OK: sweep", Black);
-  text_right(126, 55, ">", Black);
 }
 
 static void subghz_event(const InputEvent *e) {
@@ -137,9 +251,15 @@ static void subghz_event(const InputEvent *e) {
   if (d) {
     band = (band + d + BAND_COUNT) % BAND_COUNT;
     notify_haptic(10);
+    presses = 0;
     plot_reset();
   } else if (ui_tap(e, ButtonOk)) {
-    sweeping = !sweeping;
+    if (view == Remotes) { /* back to the settings the other views use */
+      cc1101_listen_stop();
+      cc1101_reset();
+    }
+    view = (View)((view + 1) % VIEWS);
+    presses = 0;
     notify_haptic(15);
     plot_reset();
   } else if (ui_tap(e, ButtonBack)) {
@@ -148,27 +268,86 @@ static void subghz_event(const InputEvent *e) {
   }
 }
 
-const Screen SUBGHZ_SCREEN = {subghz_enter, cc1101_sleep, subghz_draw, subghz_event, true};
+const Screen SUBGHZ_SCREEN = {subghz_enter, subghz_leave, subghz_draw, subghz_event, true};
 
-/* ---- NFC: looks for an ISO14443A card a few times a second ---- */
+/* ---- NFC: looks for an ISO14443A card a few times a second and shows its ID ---- */
 
-static bool field_on, field_failed;
+static bool field_failed;
 static uint32_t next_poll, seen_at;
-static uint8_t atqa[8];
-static uint8_t atqa_len;
+static bool have_card, several, unstable;
+static NfcCard card;
 
 static void nfc_enter(void) {
   nfc_init();
   nfc_reset();
-  field_on = nfc_field_on_iso14443a();
-  field_failed = !field_on;
-  atqa_len = 0;
-  seen_at = 0;
+  field_failed = !nfc_field_on_iso14443a();
+  log_line(field_failed ? "nfc: chip not ready" : "nfc: field on");
+  have_card = false;
+  several = false;
+  unstable = false;
   next_poll = systick_millis();
 }
 
 static void nfc_leave(void) {
   nfc_reset(); /* field off */
+}
+
+static void nfc_poll(uint32_t now) {
+  NfcCard c;
+  CardResult r = nfc_read_card(&c);
+  if (r == CardFound) {
+    bool same = have_card && c.uid_len == card.uid_len && memcmp(c.uid, card.uid, c.uid_len) == 0;
+    /* A card with random IDs is a new one every time: don't buzz on and on. */
+    if (!same && !(have_card && iso14443a_random_id(&c) && iso14443a_random_id(&card))) {
+      notify_haptic(60);
+      notify_tune(TUNE_FOUND);
+      ui_led(0, 120, 0, 600);
+    }
+    if (!same) {
+      char s[40] = "nfc: id ";
+      for (int i = 0; i < c.uid_len; i++) {
+        str_add_hex2(s, c.uid[i]);
+      }
+      str_add(s, " sak ");
+      str_add_hex2(s, c.sak);
+      log_line(s);
+    }
+    card = c;
+    have_card = true;
+    seen_at = now;
+  }
+  several = r == CardSeveral;
+  unstable = r == CardUnstable;
+}
+
+/* The ID stays on screen after the card is taken away, so it can be written down. */
+static void draw_card(uint32_t now) {
+  bool here = now - seen_at < 800U;
+  canvas_round_frame(2, 13, 124, 38, 3, Black);
+  canvas_round_frame(3, 14, 122, 36, 2, Black);
+  text_bold(8, 18, iso14443a_describe(&card), Black);
+  char s[16], line[2][20] = {"", ""};
+  int first = card.uid_len == 10 ? 5 : card.uid_len; /* ten bytes need two lines */
+  for (int i = 0; i < card.uid_len; i++) {
+    char *l = line[i >= first];
+    /* Spaces between bytes if they fit, otherwise only after the fourth. */
+    if (i && i != first && (card.uid_len != 7 || i == 4)) {
+      str_add(l, " ");
+    }
+    str_add_hex2(l, card.uid[i]);
+  }
+  text_bold(8, 29, line[0], Black);
+  if (iso14443a_random_id(&card)) {
+    text_bold(8, 40, "New ID every time", Black);
+  } else if (line[1][0]) {
+    text_bold(8, 40, line[1], Black);
+  } else {
+    s[0] = '\0';
+    str_add_int(s, card.uid_len);
+    str_add(s, " byte ID");
+    text_bold(8, 40, s, Black);
+  }
+  text_center(64, 55, several ? "One card at a time" : here ? "Card ID" : "OK: clear", Black);
 }
 
 static void nfc_draw(void) {
@@ -179,29 +358,11 @@ static void nfc_draw(void) {
     return;
   }
   if ((int32_t)(now - next_poll) >= 0) {
-    uint8_t buf[8] = {0}, len = 0;
-    if (nfc_poll_for_tag(buf, &len) && len >= 2) {
-      if (atqa_len == 0) {
-        notify_haptic(60);
-        notify_tune(TUNE_FOUND);
-        ui_led(0, 120, 0, 600);
-      }
-      memcpy(atqa, buf, sizeof atqa);
-      atqa_len = len;
-      seen_at = now;
-    } else if (now - seen_at > 2500U) {
-      atqa_len = 0;
-    }
+    nfc_poll(now);
     next_poll = systick_millis() + 250U;
   }
-  if (atqa_len) {
-    canvas_round_frame(8, 18, 112, 32, 2, Black);
-    text_bold(16, 23, "Card found", Black);
-    char s[24] = "ATQA ";
-    str_add_hex2(s, atqa[1]);
-    str_add(s, " ");
-    str_add_hex2(s, atqa[0]);
-    text_bold(16, 36, s, Black);
+  if (have_card) {
+    draw_card(now);
     return;
   }
   /* Ripples from the back of the device, and a card drifting towards it */
@@ -220,10 +381,13 @@ static void nfc_draw(void) {
   canvas_round_frame(cx + 1, 26, 26, 16, 1, Black);
   canvas_fill(cx + 4, 30, 6, 4, Black);
   canvas_fill(cx + 4, 38, 14, 1, Black);
-  text_center(64, 55, "Hold card to back", Black);
+  text_center(64, 55, several ? "One card at a time" : unstable ? "Hold it still..." : "Hold card to back", Black);
 }
 
 static void nfc_event(const InputEvent *e) {
+  if (ui_tap(e, ButtonOk)) {
+    have_card = false;
+  }
   if (ui_tap(e, ButtonBack)) {
     notify_tune(TUNE_BACK);
     nav_pop();

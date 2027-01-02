@@ -6,3 +6,4 @@ backups/
 *.bin
 *.hex
 *.map
+!site/firmware/bokos.bin

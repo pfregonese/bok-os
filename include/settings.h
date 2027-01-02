@@ -11,10 +11,20 @@ typedef struct {
   uint8_t volume; /* 0-4 */
   uint8_t led;
   uint8_t calm; /* 1 = no splash, slides or moving icons; was reserved, so old files read 0 */
-  uint8_t reserved;
+  uint8_t lock; /* LockMode; was reserved, so old files read 0 = off */
   uint16_t best_run;
   uint16_t best_snake;
+  /* Added later: an older, shorter file leaves these at their defaults. Only ever append. */
+  uint16_t meals; /* corn eaten, ever: sets the hen's level */
+  uint8_t pin_len;
+  uint8_t reserved;
+  uint32_t pin_hash;
 } Settings;
+
+typedef enum { LockOff, LockSimple, LockPin, LOCK_MODES } LockMode;
+
+#define PIN_MIN 4
+#define PIN_MAX 8
 
 #define SETTINGS_TIMEOUT_COUNT 5
 extern const uint16_t SETTINGS_TIMEOUTS[SETTINGS_TIMEOUT_COUNT]; /* seconds, 0 = never */

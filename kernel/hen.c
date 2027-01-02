@@ -2,6 +2,7 @@
  * small sprites give walking, pecking, blinking and sleeping. */
 #include "apps.h"
 #include "display.h"
+#include "settings.h"
 #include "systick.h"
 
 SPRITE(BODY,
@@ -41,6 +42,59 @@ SPRITE(HEAD,
        ".##oooooooooo##..",
        "..oooooooooooo#..",
        "..ooooooooooo....");
+
+SPRITE(WING,
+       "....######",
+       "..########",
+       ".####oo###",
+       "###ooo###.",
+       "######....");
+
+SPRITE(CROWN,
+       "##..##..##",
+       "##.####.##",
+       "##########",
+       "##########");
+
+SPRITE(CHICK,
+       "...####....",
+       "..######...",
+       ".##ooo###..",
+       ".##ooooo##.",
+       ".##oo##o###",
+       ".##oooooo#.",
+       "..##ooo##..",
+       "..######...");
+
+static const struct {
+  uint16_t meals;
+  const char *name;
+} LEVELS[HEN_LEVELS] = {{0, "Hatchling"}, {5, "Pullet"},   {15, "Layer"}, {30, "Dancer"},
+                        {60, "Mother hen"}, {100, "Boss hen"}, {200, "Legend"}};
+
+int hen_level(void) {
+  int l = 1;
+  while (l < HEN_LEVELS && settings.meals >= LEVELS[l].meals) {
+    l++;
+  }
+  return l;
+}
+
+const char *hen_rank(int level) {
+  return LEVELS[level - 1].name;
+}
+
+int hen_meals_for(int level) {
+  return LEVELS[level - 1].meals;
+}
+
+void chick_draw(int x, int y, bool mirror, int step) {
+  for (int i = 0; i < 2; i++) {
+    int lift = step >= 0 && ((step >> 1) + i) % 2 ? 1 : 0;
+    canvas_fill(x + 3 + i * 3, y + 7, 2, 3 - lift, Black);
+  }
+  canvas_sprite(x, y - (step >= 0 && step % 2 ? 1 : 0), &CHICK, mirror);
+}
 
 uint32_t random_below(uint32_t n) {
   static uint32_t s = 2463534242U;
@@ -83,6 +137,14 @@ void hen_draw(int x, int y, const HenPose *p) {
   int hx = 14 + drop / 3, hy = by - 10 + drop;
   int headx = flip ? x + HEN_W - hx - 17 : x + hx;
   canvas_sprite(headx, hy, &HEAD, flip);
+  if (p->crown && drop == 0) {
+    canvas_fill(flip ? headx + 4 : headx + 2, hy - 2, 11, 4, White);
+    canvas_sprite(flip ? headx + 4 : headx + 3, hy - 3, &CROWN, flip);
+  }
+  if (p->flap) {
+    int wx = flip ? x + HEN_W - 15 : x + 5;
+    canvas_sprite(wx, by + ((systick_millis() / 70U) % 2U ? 1 : 7), &WING, !flip);
+  }
   if (drop > 0) { /* the lowered neck covered the chest outline: put it back */
     const Sprite chest = {5, BODY.rows + 11};
     canvas_sprite(flip ? x + HEN_W - 30 : x, by + 11, &chest, flip);

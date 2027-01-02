@@ -16,14 +16,17 @@
 #include "input.h"
 #include "ir.h"
 #include "light.h"
+#include "log.h"
 #include "nfc.h"
 #include "notify.h"
 #include "settings.h"
+#include "shell.h"
 #include "storage.h"
 #include "sys.h"
 #include "systick.h"
 #include "task.h"
 #include "usart.h"
+#include "usb.h"
 
 void clock_init(void);
 
@@ -45,8 +48,13 @@ static void task_gui(void) {
   sys_watchdog_start();
   boot_animation(); /* in this task, so the other one can play its sound and vibration */
   nav_push(&HOME_SCREEN);
+  if (settings.lock == LockPin) {
+    ui_lock();
+  }
+  log_line("ready");
   for (;;) {
     nav_frame();
+    shell_poll();
     if (!healthy && systick_millis() > 15000U) {
       healthy = true;
       sys_mark_healthy();
@@ -61,11 +69,11 @@ static void check_radios(void) {
   cc1101_init();
   cc1101_reset();
   uint8_t id;
-  usart1_puts(cc1101_read_part_info(NULL, NULL) ? "CC1101 ok\r\n" : "CC1101 not responding\r\n");
+  log_line(cc1101_read_part_info(NULL, NULL) ? "CC1101 ok" : "CC1101 not responding");
   cc1101_sleep();
   nfc_init();
   nfc_reset();
-  usart1_puts(nfc_read_ic_identity(&id) ? "NFC ok\r\n" : "NFC not responding\r\n");
+  log_line(nfc_read_ic_identity(&id) ? "NFC ok" : "NFC not responding");
 }
 
 int main(void) {
@@ -77,7 +85,7 @@ int main(void) {
     sys_enter_update_mode(); /* hold Left while starting: a way in if the GUI ever breaks */
   }
   usart1_init();
-  usart1_puts("Bok OS\r\n");
+  log_line("Bok OS");
   notify_init();
   display_init();
   display_flush(canvas_buffer());
@@ -90,6 +98,8 @@ int main(void) {
   light_backlight((uint8_t)(settings.brightness * 255 / 10));
   check_radios();
   ir_init();
+  log_line(storage_state() == StorageReady ? "card ready" : "no card");
+  usb_init();
 
   task_create(task_service, 1024);
   task_create(task_gui, 8192); /* FatFs is the deepest caller; see docs/TOOLCHAIN.md */

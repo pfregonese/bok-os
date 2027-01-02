@@ -18,6 +18,7 @@
 <link rel="preload" href="fonts/bok-pixel.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script src="flipper.js" defer></script>
+<script src="install.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#hen">Skip to content</a>
@@ -38,7 +39,7 @@
         <p>An operating system for the Flipper Zero, written from scratch and looked after by a hen. The one on this page is its real interface, running in your browser.</p>
         <div class="actions">
           <a class="button" id="try" href="#flipper">Try it</a>
-          <a class="button plain" href="https://github.com/pfregonese/bok-os">View on GitHub</a>
+          <a class="button plain" href="#install">Install it</a>
         </div>
       </div>
       <div>
@@ -75,7 +76,7 @@
     <div class="hens">
       <figure class="big">
         <canvas class="scene box" id="hen-day" width="128" height="64" role="img" aria-label="The hen in her yard during the day"></canvas>
-        <figcaption><h3>She likes corn</h3><p>Press Down and a kernel drops. She trots over, pecks it up, and lets you know how it was.</p>
+        <figcaption><h3>She likes corn</h3><p>Press Down and a kernel drops. She trots over, pecks it up, and lets you know how it was. Keep feeding her and she levels up: she learns to lay eggs, then to dance, and one day a chick moves in.</p>
         <button class="button" type="button" id="feed">Feed her</button></figcaption>
       </figure>
       <figure>
@@ -108,15 +109,19 @@
 <section class="apps" id="apps">
   <div class="wrap">
     <h2>What it does</h2>
-    <p class="lead">The screens, buttons, startup animation and power-off work on a real Flipper today. The apps are still being checked on the device one at a time, and each keeps its tag until it passes.</p>
+    <p class="lead">The screen, buttons and power-off work on a real Flipper today. The rest is still being checked on the device one at a time, and each part keeps its tag until it passes.</p>
     <ul class="grid">
-      <li><img class="box" src="screens/subghz.png" width="128" height="64" loading="lazy" alt="Signal screen showing two bursts at 433.92 MHz"><h3>Sub-GHz</h3><p>A live signal meter and a sweep on each of five bands. It only listens. It never transmits.</p><span class="tag">Still testing</span></li>
-      <li><img class="box" src="screens/infrared.png" width="128" height="64" loading="lazy" alt="A learned remote button, drawn as its actual waveform"><h3>Infrared</h3><p>Learn a button from a remote, see its waveform, save it and send it back.</p><span class="tag">Still testing</span></li>
-      <li><img class="box" src="screens/nfc.png" width="128" height="64" loading="lazy" alt="NFC screen asking you to hold a card to the back"><h3>NFC</h3><p>Notices a card held to the back. Reading card IDs comes next.</p><span class="tag">Still testing</span></li>
+      <li><img class="box" src="screens/subghz.png" width="128" height="64" loading="lazy" alt="A remote recognized at 433.92 MHz, with its code"><h3>Sub-GHz</h3><p>A signal meter, a sweep, and a page that names common remotes and shows what they sent. It only listens. It never transmits.</p><span class="tag">Still testing</span></li>
+      <li><img class="box" src="screens/infrared.png" width="128" height="64" loading="lazy" alt="Saved buttons, grouped into a living room TV and a bedroom TV"><h3>Infrared</h3><p>Learn buttons from your remotes, keep them together by device, and send them back.</p><span class="tag">Still testing</span></li>
+      <li><img class="box" src="screens/nfc.png" width="128" height="64" loading="lazy" alt="NFC screen showing a tag and its ID"><h3>NFC</h3><p>Hold a card to the back to see its type and ID.</p><span class="tag">Still testing</span></li>
       <li><img class="box" src="screens/files.png" width="128" height="64" loading="lazy" alt="File browser listing folders and files on the SD card"><h3>Files</h3><p>Browse the SD card and open files as text or hex.</p><span class="tag">Still testing</span></li>
       <li><img class="box" src="screens/clock.png" width="128" height="64" loading="lazy" alt="Large digital clock with the date below"><h3>Clock</h3><p>The time in big digits, with a stopwatch one press to the right.</p><span class="tag">Still testing</span></li>
       <li><img class="box" src="screens/games.png" width="128" height="64" loading="lazy" alt="The hen jumping in Bok Run"><h3>Games</h3><p>Bok Run, where she jumps fences, and Snake. Both remember your best score.</p><span class="tag">Still testing</span></li>
     </ul>
+    <div class="extras">
+      <div><h3>Lock screen</h3><p>Hold Up at home to lock it. Choose a simple lock, or a PIN made of arrow presses.</p><span class="tag">Still testing</span></div>
+      <div><h3>USB</h3><p>Copy files, read its log, take screenshots and install updates from a Mac or Linux computer, with the card left in.</p><span class="tag">Still testing</span></div>
+    </div>
   </div>
 </section>
 
@@ -135,11 +140,11 @@
       <h3>Where it lives</h3>
       <dl>
         <dt>Storage, 1 MB</dt>
-        <dd><div class="bar" role="img" aria-label="Bok OS uses 69 kilobytes of its 512 kilobyte share. 348 kilobytes are spare, and 164 are reserved for Bluetooth."><i class="used" style="flex:69"></i><i class="kept" style="flex:443"></i><i style="flex:348;border:4px solid var(--bark)"></i><i class="radio" style="flex:164"></i></div></dd>
+        <dd><div class="bar" role="img" aria-label="Bok OS uses 98 kilobytes of its 512 kilobyte share. 348 kilobytes are spare, and 164 are reserved for Bluetooth."><i class="used" style="flex:98"></i><i class="kept" style="flex:414"></i><i style="flex:348;border:4px solid var(--bark)"></i><i class="radio" style="flex:164"></i></div></dd>
         <dt>Memory, 256 KB</dt>
         <dd><div class="bar" role="img" aria-label="Bok OS has 192 kilobytes. The other 64 are reserved for Bluetooth."><i class="kept" style="flex:192"></i><i class="radio" style="flex:64"></i></div></dd>
       </dl>
-      <ul class="key"><li><i class="used"></i>Bok OS today, 69 KB</li><li><i class="kept"></i>Room set aside for it</li><li><i style="border:4px solid var(--bark)"></i>Spare</li><li><i class="radio"></i>Reserved for Bluetooth, never touched</li></ul>
+      <ul class="key"><li><i class="used"></i>Bok OS today, 98 KB</li><li><i class="kept"></i>Room set aside for it</li><li><i style="border:4px solid var(--bark)"></i>Spare</li><li><i class="radio"></i>Reserved for Bluetooth, never touched</li></ul>
     </div>
   </div>
 </section>
@@ -165,27 +170,71 @@
 <section class="install" id="install">
   <div class="wrap">
     <h2>Put it on your Flipper</h2>
-    <p class="lead">You build it yourself on a Mac or Linux computer and send it over USB.</p>
+    <p class="lead">Plug it into a computer and install it from this page, in Chrome or Edge.</p>
     <div class="cols">
-      <ol class="steps">
+      <div>
+        <noscript><p>The installer needs JavaScript. You can also <a href="firmware/bokos.bin" download>download the firmware</a>.</p></noscript>
+        <div id="unsupported" class="notice box" hidden>
+          <h3>This browser can't install it</h3>
+          <p id="why-not">Installing over USB works in Chrome and Edge, on a Mac, Windows or Linux computer. Safari and Firefox don't allow it.</p>
+          <a class="button" id="secure" hidden>Open the secure page</a>
+        </div>
+        <div id="installer" hidden>
+          <ol class="steps">
+            <li><h3>Connect it</h3><p>Plug the Flipper into this computer and put it in update mode:</p>
+              <ul class="ways">
+                <li><b>Original firmware:</b> Settings, Power, Reboot, Firmware Upgrade.</li>
+                <li><b>Bok OS:</b> Settings, Update mode.</li>
+                <li><b>If it won't start:</b> unplug it, hold OK and Back for 30 seconds, and plug it in.</li>
+              </ul>
+              <div class="actions"><button class="button" type="button" id="connect">Connect</button>
+              <button class="button plain" type="button" id="restart">Restart it for me</button></div>
+              <p>Connect shows a list. Pick the one called "DFU in FS Mode" or "STM32 BOOTLOADER".</p></li>
+            <li><h3>Save a backup</h3><p>This saves the firmware that's on it now to a file on your computer. It isn't uploaded anywhere.</p>
+              <div class="actions"><button class="button" type="button" id="save">Save a backup</button></div>
+              <label class="check"><input type="checkbox" id="skip"><span>Skip this. I have a backup, or I'll go back with qFlipper's Repair.</span></label></li>
+            <li><h3>Install Bok OS</h3><p>It's written to the Flipper, read back, and compared. Then it starts.</p>
+              <div class="actions"><button class="button" type="button" id="flash">Install Bok OS</button></div>
+              <p class="soft" id="version"></p></li>
+          </ol>
+          <div id="progress" hidden>
+            <p role="status" id="doing"></p>
+            <progress id="bar" max="1" value="0" aria-label="Progress" hidden></progress><span id="percent" aria-hidden="true"></span>
+          </div>
+          <details>
+            <summary>Put a backup back</summary>
+            <p>Connect as in step 1, then choose the backup file you saved here.</p>
+            <label class="file" for="file">Backup file</label>
+            <input type="file" id="file" accept=".bin">
+            <div class="actions"><button class="button" type="button" id="restore">Put it back</button></div>
+            <p>No backup? In update mode, the official <a href="https://docs.flipper.net/basics/firmware-update/firmware-recovery">qFlipper app</a> can reinstall the original with Repair.</p>
+          </details>
+        </div>
+        <details>
+          <summary>Use the command line</summary>
+          <p>Download <a href="firmware/bokos.bin" download>bokos.bin</a> and send it with dfu-util, or build it yourself:</p>
+          <ol class="steps">
         <li><h3>Get the tools</h3><p>On a Mac with Homebrew (on Ubuntu or Debian, <code>sudo apt install gcc-arm-none-eabi dfu-util</code>):</p>
           <div class="code"><pre id="c1" tabindex="0">brew install arm-none-eabi-gcc dfu-util</pre><button type="button" data-copy="c1" hidden>Copy</button></div></li>
         <li><h3>Get Bok OS and build it</h3>
           <div class="code"><pre id="c2" tabindex="0">git clone --recursive https://github.com/pfregonese/bok-os
 cd bok-os
 make</pre><button type="button" data-copy="c2" hidden>Copy</button></div></li>
-        <li><h3>Put the Flipper in flashing mode</h3><p>Connect it by USB. Hold Left, Back and OK together for a couple of seconds. Let go of Back and Left, but keep holding OK for a moment longer. The screen stays blank.</p></li>
+        <li><h3>Put the Flipper in update mode</h3><p>Connect it by USB. Hold Left, Back and OK together for a couple of seconds. Let go of Back and Left, but keep holding OK for a moment longer. The screen stays blank.</p></li>
         <li><h3>Back up what's on it</h3><p>This saves the firmware to <code>backups/stock_firmware.bin</code>, all but the protected Bluetooth part, which Bok OS doesn't change. It doesn't cover your settings, so use Backup in qFlipper for those first. Keep that file private and somewhere safe.</p>
           <div class="code"><pre id="c3" tabindex="0">make backup</pre><button type="button" data-copy="c3" hidden>Copy</button></div></li>
         <li><h3>Install Bok OS</h3><p>Afterwards, unplug it, hold Back by itself for 30 seconds, and plug it back in. An egg should appear.</p>
           <div class="code"><pre id="c4" tabindex="0">make flash</pre><button type="button" data-copy="c4" hidden>Copy</button></div></li>
       </ol>
+        </details>
+      </div>
       <aside class="warning box">
         <h3>Before you start</h3>
         <ul>
           <li><b>It replaces your Flipper's firmware.</b> The stock apps won't be there until you put the original back.</li>
-          <li><b>Back up first, every time.</b> To return to stock, put the Flipper in flashing mode and click Repair in the official qFlipper app. Flipper has a <a href="https://docs.flipper.net/basics/firmware-update/firmware-recovery">recovery guide</a>.</li>
-          <li><b>It's an early hobby project.</b> It has run on one Flipper. It comes with no warranty.</li>
+          <li><b>Back up first, every time.</b> To return to stock, put the Flipper in update mode and click Repair in the official qFlipper app. Flipper has a <a href="https://docs.flipper.net/basics/firmware-update/firmware-recovery">recovery guide</a>.</li>
+          <li><b>It's an early hobby project.</b> It has run on one Flipper, and this installer is new. It comes with no warranty.</li>
+          <li><b>On Windows,</b> install qFlipper first. It brings the driver that update mode needs. Close it before you connect here.</li>
           <li><b>No Bluetooth.</b> Its software stays on the chip, but Bok OS doesn't use it.</li>
         </ul>
       </aside>

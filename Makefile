@@ -52,11 +52,13 @@ LDFLAGS := $(CPU_FLAGS) -T boot/linker.ld -nostdlib -Wl,--gc-sections \
 LDLIBS := -lgcc
 
 DRIVERS_C := buttons clock gpio systick usart spi spi1 i2c light battery rtc display sdcard \
-             diskio storage cc1101 ir nfc input notify heap task sys libc_shim main
+             diskio storage cc1101 ir nfc input notify heap task sys log usb libc_shim main
 # No hardware access in these, so they also build on a computer (tools/sim).
-UI_C := canvas text ui str settings ir_decode hen splash app_home app_menu app_radio app_ir \
-        app_files app_clock app_games app_settings
-SRCS_C := $(DRIVERS_C:%=kernel/%.c) $(UI_C:%=kernel/%.c)
+UI_C := canvas text ui str settings keyboard ir_decode subghz_decode iso14443a hen splash \
+        app_home app_menu app_radio app_ir app_files app_clock app_games app_settings app_lock
+# The USB command line: no hardware access either, but the website doesn't need it.
+SHELL_C := shell
+SRCS_C := $(DRIVERS_C:%=kernel/%.c) $(UI_C:%=kernel/%.c) $(SHELL_C:%=kernel/%.c)
 VENDOR_SRCS_C := vendor/fatfs/source/ff.c vendor/fatfs/source/ffunicode.c
 SRCS_S := boot/startup_stm32wb55.s
 
@@ -65,8 +67,8 @@ DEPS := $(OBJS:.o=.d)
 
 # Drawing code is optimized for frame rate. The drivers stay at the level they were confirmed
 # on real hardware with.
-$(UI_C:%=$(BUILD_DIR)/kernel/%.o): CFLAGS += -O2
-$(BUILD_DIR)/kernel/app_settings.o: CFLAGS += -DBOKOS_VERSION='"$(VERSION)"'
+$(UI_C:%=$(BUILD_DIR)/kernel/%.o) $(SHELL_C:%=$(BUILD_DIR)/kernel/%.o): CFLAGS += -O2
+$(BUILD_DIR)/kernel/app_settings.o $(BUILD_DIR)/kernel/shell.o: CFLAGS += -DBOKOS_VERSION='"$(VERSION)"'
 
 .PHONY: all clean size backup flash
 
@@ -107,18 +109,45 @@ clean:
 backup:
 	mkdir -p backups
 	dfu-util -a 0 -s 0x08000000:880640 -U backups/stock_firmware.bin
+	python3 tools/check_backup.py backups/stock_firmware.bin
 
 flash: $(BUILD_DIR)/$(TARGET).bin
 	dfu-util -a 0 -s 0x08000000:leave -D $(BUILD_DIR)/$(TARGET).bin
 
+# Is the backup good? Changes nothing.
+BACKUP ?= backups/stock_firmware.bin
+check-backup:
+	python3 tools/check_backup.py $(BACKUP)
+
+# Puts the backup back, then reads it all again to prove it arrived. The Flipper must be in
+# update mode.
+restore: check-backup
+	dfu-util -a 0 -s 0x08000000 -D $(BACKUP)
+	@rm -f $(BUILD_DIR)/readback.bin; mkdir -p $(BUILD_DIR)
+	dfu-util -a 0 -s 0x08000000:880640 -U $(BUILD_DIR)/readback.bin
+	cmp $(BACKUP) $(BUILD_DIR)/readback.bin && echo "The original firmware is back, byte for byte."
+	-dfu-util -a 0 -s 0x08000000:1024:leave -U $(BUILD_DIR)/leave.bin; rm -f $(BUILD_DIR)/leave.bin
+.PHONY: check-backup restore
+
 # The real UI code running on this computer: see tools/sim/sim.c.
 SIM := $(BUILD_DIR)/sim
 sim: $(SIM)
-$(SIM): tools/sim/sim.c $(UI_C:%=kernel/%.c) $(wildcard include/*.h)
+$(SIM): tools/sim/sim.c $(UI_C:%=kernel/%.c) $(SHELL_C:%=kernel/%.c) $(wildcard include/*.h)
 	@mkdir -p $(BUILD_DIR)
 	cc -std=gnu11 -g -O1 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all \
-	  -iquote include tools/sim/sim.c $(UI_C:%=kernel/%.c) -o $@
+	  -iquote include tools/sim/sim.c $(UI_C:%=kernel/%.c) $(SHELL_C:%=kernel/%.c) -o $@
 .PHONY: sim
+
+# Decoders, card reading and settings files, checked with made-up signals, cards and files.
+TEST_SRCS := tools/test/test.c kernel/subghz_decode.c kernel/iso14443a.c kernel/settings.c kernel/str.c
+test: $(SIM)
+	@mkdir -p $(BUILD_DIR)
+	cc -std=gnu11 -g -O2 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all \
+	  -iquote include $(TEST_SRCS) -o $(BUILD_DIR)/test
+	$(BUILD_DIR)/test
+	python3 tools/test/test_usb.py
+	python3 tools/test/test_backup.py
+.PHONY: test
 
 # The same UI code as WebAssembly, for the playable Flipper on the website: see tools/web.
 # Needs a clang with the wasm32 target, plus wasm-ld (brew install lld).
@@ -128,6 +157,17 @@ site/bokos.wasm: $(WEB_SRCS) $(wildcard include/*.h)
 	clang --target=wasm32 -std=gnu11 -O2 -Wall -Wextra -ffreestanding -fno-builtin -nostdlib \
 	  -Iinclude -DBOKOS_VERSION='"web"' -Wl,--no-entry -Wl,-z,stack-size=65536 -Wl,--strip-all \
 	  $(WEB_SRCS) -o $@
+
+# The firmware that the website installs (site/install.js). Run it from a clean, committed tree so
+# the version says exactly which source it was built from.
+release:
+	$(MAKE) clean
+	$(MAKE) all
+	@mkdir -p site/firmware
+	cp $(BUILD_DIR)/$(TARGET).bin site/firmware/bokos.bin
+	python3 tools/web/manifest.py site/firmware/bokos.bin "$(VERSION)" > site/firmware/bokos.json
+	@cat site/firmware/bokos.json
+.PHONY: release
 
 # The device's lettering as a web font. Needs: pip install fonttools brotli
 webfont:

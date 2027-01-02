@@ -1,5 +1,6 @@
 #pragma once
 
+#include "iso14443a.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -41,18 +42,10 @@ bool nfc_read_ic_identity(uint8_t *out_ic_identity);
  * within a generous timeout (chip not responding / not powered -- shouldn't happen given
  * nfc_read_ic_identity() already confirmed SPI communication works).
  *
- * No TX driver/regulator calibration is performed here (the official firmware loads an
- * extensive board-specific analog configuration table to do that) -- this uses the
- * chip's reset-default analog settings, so the field this produces may be weaker than a
- * properly tuned one. A tag held very close may not be detected yet; that calibration
- * step is deferred to a later slice. */
+ * Also sets up the antenna driver and receiver for this board and this kind of card; the
+ * register values are the ones the official firmware uses for the same job. */
 bool nfc_field_on_iso14443a(void);
 
-/* Issues "Transmit REQA" (0xC6, DS12484 Table 13 -- the chip generates the correct
- * 7-bit ISO14443A short frame itself) and waits up to a generous timeout for the end-of-
- * receive IRQ (Main interrupt register bit I_rxe). If a response arrived, reads it out
- * of the FIFO (FIFO status register 1/2 give the exact byte count, 0x1E/0x1F) into
- * out_buf (caller-provided, out_len bytes capacity) and reports the real byte count in
- * *out_len. Returns false (with *out_len set to 0) if nothing answered -- a real,
- * meaningful result (no ISO14443A tag in the field), not a failure of this function. */
-bool nfc_poll_for_tag(uint8_t *out_buf, uint8_t *out_len);
+/* Looks for one ISO14443A card and reads its ID. Takes a few milliseconds if there is no card
+ * and under 50 if there is. */
+CardResult nfc_read_card(NfcCard *out);

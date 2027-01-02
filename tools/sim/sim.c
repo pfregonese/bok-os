@@ -8,9 +8,22 @@
  *   press <up|down|left|right|ok|back>    tap            hold <button> <ms>   press and hold
  *   wait <ms>                             run frames     shot <name>          save a frame
  *   boot x <frame>                        boot animation up to that frame
- *   set <card|tag|ir|rtc|gauge|usb|percent|ma|hour> <n>   change the pretend hardware
+ *   set <card|tag|ir|rtc|gauge|usb|percent|ma|hour|remote|code|meals|lock> <n>
+ *                                         change the pretend hardware and a few settings
+ *   lock                                  show the lock screen      ls    list the pretend card
+ *   serve <seconds>                       offer the USB commands on a pretend serial port, and
+ *                                         print its path (see tools/bok.py --port)
  *   mash <count> <seed>                   random input, for crash hunting
  */
+#include "../fake_remote.h"
+#include "log.h"
+#include "shell.h"
+#include "usb.h"
+#include <fcntl.h>
+#include <strings.h>
+#include <termios.h>
+#include <time.h>
+#include <unistd.h>
 #include "apps.h"
 #include "cc1101.h"
 #include "display.h"
@@ -79,6 +92,22 @@ void cc1101_init(void) {}
 void cc1101_reset(void) {}
 void cc1101_sleep(void) {}
 void cc1101_tune(uint32_t khz) { tuned = khz; }
+static int remote = -1; /* which fake remote is being held down */
+static uint32_t remote_code = 0x5A3C71;
+static bool listening;
+static uint64_t air_us; /* how far the made-up signal has been handed out */
+void cc1101_listen(uint32_t khz) { tuned = khz; listening = true; air_us = now_us; }
+void cc1101_listen_stop(void) { listening = false; }
+bool cc1101_next_pulse(bool *level, uint32_t *us) {
+  static uint16_t p[FAKE_MAX]; static int n, i; static bool on;
+  if (!listening || air_us >= now_us) return false;
+  if (remote >= 0 && (tuned / 1000 == 433 || mashing)) {
+    if (i >= n) { n = fake_remote(remote, remote_code, p); i = 0; }
+    *level = !(i & 1); *us = p[i++]; on = *level;
+  } else { i = n; on = !on; *level = on; *us = 20 + (uint32_t)(rand() % 500); }
+  air_us += *us;
+  return true;
+}
 int cc1101_read_rssi_dbm(void) {
   int d = abs((int)tuned - 433920);
   int burst = now_us / 300000 % 4 == 0 ? 45 - d / 6 : 0;
@@ -87,7 +116,17 @@ int cc1101_read_rssi_dbm(void) {
 void nfc_init(void) {}
 void nfc_reset(void) {}
 bool nfc_field_on_iso14443a(void) { return true; }
-bool nfc_poll_for_tag(uint8_t *b, uint8_t *n) { b[0] = 0x44; b[1] = 0; *n = 2; return has_tag; }
+CardResult nfc_read_card(NfcCard *c) { /* set tag 0 none, 1-3 kinds of card, 4 two at once, 5 too far */
+  static const NfcCard CARDS[] = {{{0x04, 0xA2, 0x3B, 0x1C, 0x5D, 0x6E, 0x80}, 7, {0x44, 0}, 0x00},
+                                  {{0xDE, 0xAD, 0xBE, 0xEF}, 4, {0x04, 0}, 0x08},
+                                  {{0x08, 0x51, 0x9C, 0x22}, 4, {0x04, 0}, 0x20},
+                                  {{4, 1, 2, 3, 4, 5, 6, 7, 8, 0xFF}, 10, {0x84, 0}, 0x20}};
+  if (has_tag == 4) return CardSeveral;
+  if (has_tag == 5) return CardUnstable;
+  if (has_tag < 1) return CardNone;
+  *c = CARDS[has_tag == 6 ? 3 : has_tag - 1];
+  return CardFound;
+}
 void ir_capture_start(void) {}
 void ir_capture_stop(void) {}
 bool ir_capture_take(IrSignal *s) {
@@ -104,16 +143,24 @@ bool ir_capture_take(IrSignal *s) {
 void ir_send(const IrSignal *s) { for (int i = 0; i < s->count; i++) now_us += s->us[i]; }
 
 /* a small pretend SD card held in memory */
-static struct { char path[80]; int dir; char data[9000]; int len; } disk[40];
+#define DISK_MAX 120
+static struct { char path[300]; int dir; char *data; int len; } disk[DISK_MAX];
 static int disk_n;
-static void add(const char *p, int dir, const char *d, int len) {
+static bool add(const char *p, int dir, const char *d, int len) {
+  if (disk_n == DISK_MAX) return false;
   strcpy(disk[disk_n].path, p); disk[disk_n].dir = dir;
+  disk[disk_n].data = malloc((size_t)len + 1);
   if (d) memcpy(disk[disk_n].data, d, (size_t)len);
   disk[disk_n++].len = len;
+  return true;
 }
-static int find(const char *p) {
-  for (int i = 0; i < disk_n; i++) if (!strcmp(disk[i].path, p)) return i;
+static int find(const char *p) { /* like FAT, ignoring case */
+  for (int i = 0; i < disk_n; i++) if (!strcasecmp(disk[i].path, p)) return i;
   return -1;
+}
+static bool parent_ok(const char *p) {
+  char d[300]; strcpy(d, p); char *c = strrchr(d, '/'); if (!c) return true;
+  *c = 0; int i = find(d); return i >= 0 && disk[i].dir;
 }
 StorageState storage_state(void) { return has_card ? StorageReady : StorageNoCard; }
 int storage_list(const char *path, StorageEntry *out, int max) {
@@ -136,15 +183,71 @@ int storage_read(const char *p, uint32_t off, void *b, int len) {
   memcpy(b, disk[i].data + off, (size_t)n); return n;
 }
 bool storage_write(const char *p, const void *b, int len) {
-  if (!has_card) return false;
-  int i = find(p); if (i < 0) { add(p, 0, b, len); return true; }
+  if (!has_card || !parent_ok(p)) return false;
+  int i = find(p); if (i < 0) return add(p, 0, b, len);
+  if (disk[i].dir) return false;
+  disk[i].data = realloc(disk[i].data, (size_t)len + 1);
   memcpy(disk[i].data, b, (size_t)len); disk[i].len = len; return true;
 }
 bool storage_delete(const char *p) {
   int i = find(p); if (!has_card || i < 0) return false;
-  disk[i] = disk[--disk_n]; return true;
+  size_t L = strlen(p);
+  for (int k = 0; k < disk_n; k++) if (!strncasecmp(disk[k].path, p, L) && disk[k].path[L] == '/') return false;
+  free(disk[i].data); disk[i] = disk[--disk_n]; return true;
 }
-bool storage_mkdir(const char *p) { if (!has_card) return false; if (find(p) < 0) add(p, 1, 0, 0); return true; }
+bool storage_mkdir(const char *p) { if (!has_card || !parent_ok(p)) return false; int i = find(p); return i < 0 ? add(p, 1, 0, 0) : disk[i].dir; }
+bool storage_rename(const char *from, const char *to) {
+  int i = find(from), j = find(to); if (!has_card || i < 0 || (j >= 0 && j != i) || !parent_ok(to)) return false;
+  size_t L = strlen(from);
+  for (int k = 0; k < disk_n; k++) if (k != i && !strncasecmp(disk[k].path, from, L) && disk[k].path[L] == '/') {
+    char t[300]; snprintf(t, sizeof t, "%s%s", to, disk[k].path + L); strcpy(disk[k].path, t);
+  }
+  strcpy(disk[i].path, to); return true;
+}
+bool storage_size(const char *p, uint32_t *size) {
+  int i = has_card ? find(p) : -1; if (i < 0 || disk[i].dir) return false;
+  *size = (uint32_t)disk[i].len; return true;
+}
+static int open_file = -1, open_at;
+bool storage_open(const char *p, bool writing) {
+  if (writing && !storage_write(p, "", 0)) return false;
+  int i = has_card ? find(p) : -1; if (i < 0 || disk[i].dir) return false;
+  open_file = i; open_at = 0; return true;
+}
+int storage_next(void *b, int len) {
+  int n = disk[open_file].len - open_at; n = n > len ? len : n;
+  memcpy(b, disk[open_file].data + open_at, (size_t)n); open_at += n; return n;
+}
+bool storage_append(const void *b, int len) {
+  if (!has_card) return false;
+  disk[open_file].data = realloc(disk[open_file].data, (size_t)(disk[open_file].len + len + 1));
+  memcpy(disk[open_file].data + disk[open_file].len, b, (size_t)len); disk[open_file].len += len; return true;
+}
+bool storage_close(void) { open_file = -1; return has_card; }
+
+/* USB serial: a pseudo-terminal, so tools/bok.py can talk to the simulator */
+static int pty = -1;
+bool usb_connected(void) { return pty >= 0; }
+int usb_read(void *b, int max) { ssize_t n = pty < 0 ? 0 : read(pty, b, (size_t)max); return n > 0 ? (int)n : 0; }
+bool usb_write(const void *b, int len) {
+  const char *p = b;
+  while (len > 0) { ssize_t n = write(pty, p, (size_t)len); if (n > 0) { p += n; len -= (int)n; } else usleep(200); }
+  return true;
+}
+static char logged[4000]; static int log_len;
+void log_line(const char *t) {
+  int n = (int)strlen(t); if (log_len + n + 2 > (int)sizeof logged) log_len = 0;
+  memcpy(logged + log_len, t, (size_t)n); memcpy(logged + log_len + n, "\r\n", 2); log_len += n + 2;
+}
+int log_read(int off, char *out, int max) { int n = log_len - off; n = n > max ? max : n; if (n > 0) memcpy(out, logged + off, (size_t)n); return n > 0 ? n : 0; }
+static void serve(int seconds) { /* runs in real time, answering commands */
+  pty = posix_openpt(O_RDWR | O_NOCTTY);
+  grantpt(pty); unlockpt(pty); fcntl(pty, F_SETFL, O_NONBLOCK);
+  int keep = open(ptsname(pty), O_RDWR | O_NOCTTY); /* so it stays up between visitors */
+  struct termios t; tcgetattr(keep, &t); cfmakeraw(&t); tcsetattr(keep, TCSANOW, &t);
+  printf("%s\n", ptsname(pty)); fflush(stdout);
+  for (time_t end = time(0) + seconds; time(0) < end;) { nav_frame(); shell_poll(); usleep(1000); }
+}
 
 /* input */
 static InputEvent q[64]; static int qh, qt; static bool held[ButtonCount];
@@ -194,8 +297,14 @@ int main(int argc, char **argv) {
       else if (!strcmp(b, "gauge")) has_gauge = v; else if (!strcmp(b, "usb")) has_usb = v;
       else if (!strcmp(b, "percent")) percent = v; else if (!strcmp(b, "ma")) milliamps = v;
       else if (!strcmp(b, "hour")) hour = v;
-    } else if (!strcmp(a, "mash")) {
-      static int i;
+      else if (!strcmp(b, "remote")) remote = v; else if (!strcmp(b, "code")) remote_code = (uint32_t)v;
+      else if (!strcmp(b, "meals")) settings.meals = (uint16_t)v; else if (!strcmp(b, "lock")) settings.lock = (uint8_t)v;
+      else { fprintf(stderr, "can't set %s\n", b); return 2; }
+    } else if (!strcmp(a, "serve")) serve(atoi(b));
+    else if (!strcmp(a, "lock")) ui_lock();
+    else if (!strcmp(a, "ls")) { for (int i = 0; i < disk_n; i++) printf("%s%s\n", disk[i].path, disk[i].dir ? "/" : ""); }
+    else if (!strcmp(a, "mash")) {
+      static int i, locks;
       srand((unsigned)v);
       mashing = true;
       if (setjmp(restarted)) nav_home();
@@ -206,10 +315,13 @@ int main(int argc, char **argv) {
         held[k] = rand() % 2; nav_frame(); if (t) push(k, InputShort); nav_frame();
         if (rand() % 50 == 0) has_card = !has_card;
         if (rand() % 20 == 0) has_ir = 1;
-        if (rand() % 30 == 0) has_tag = !has_tag;
+        if (rand() % 30 == 0) has_tag = rand() % 6;
+        if (rand() % 60 == 0) { remote = rand() % (FAKE_KINDS + 1) - 1; remote_code = (uint32_t)rand(); }
+        if (rand() % 90 == 0) settings.meals = (uint16_t)(rand() % 240);
+        if (ui_locked()) { locks++; if (rand() % 60 == 0) { settings.lock = LockOff; ui_unlock(); } }
         if (rand() % 40 == 0) run(700);
       }
-      printf("mash ok, %d frames\n", flushes);
+      printf("mash ok, %d frames, %d of them locked\n", flushes, locks);
     } else { fprintf(stderr, "unknown command %s\n", a); return 2; }
   }
   printf("backlight %d\n", backlight_level);

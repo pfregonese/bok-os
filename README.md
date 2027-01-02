@@ -12,11 +12,15 @@ mappings and sanity-checking register use.
 
 ## Status
 
+**Install it from a browser at [bok-os.com](https://bok-os.com/#install)** (Chrome or Edge), or
+build it yourself as below.
+
 Milestones 0-4 (clock, GPIO, display, preemptive scheduler, SD + FatFs) are confirmed on real
 hardware, as are first slices of the CC1101, IR and NFC drivers. Milestone 7 (2027-01-01)
 rebuilt the GUI and added the backlight, battery, clock, sound, infrared learn/replay, games
-and crash recovery. It runs on a real Flipper; the individual hardware features still need
-confirming one by one. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for details and
+and crash recovery. Milestone 8 added card IDs, remote recognition, infrared buttons grouped by
+device, a hen that levels up, a lock screen, USB access and the web installer. It runs on a real
+Flipper; the individual hardware features still need confirming one by one. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for details and
 [`docs/HARDWARE.md`](docs/HARDWARE.md) for the chip notes.
 
 ## Hard constraints (read before touching the linker script or startup code)
@@ -47,6 +51,17 @@ brew install arm-none-eabi-gcc dfu-util
 
 See [`docs/TOOLCHAIN.md`](docs/TOOLCHAIN.md) for CMSIS vendoring and flashing/debugging setup.
 
+## Everyday commands
+
+```
+make                build it
+make test           check the decoders, the USB commands and the backup checker on this computer
+make sim            run the interface on this computer
+make check-backup   is the saved original firmware complete?
+make restore        put the original firmware back, and prove it arrived
+tools/bok.py        files, log, screenshots and updates over USB, while Bok OS runs (--help)
+```
+
 ## Layout
 
 ```
@@ -55,10 +70,11 @@ kernel/     scheduler, drivers, the UI framework (canvas.c, text.c, ui.c) and th
             (app_*.c). The Makefile lists which files touch hardware (DRIVERS_C) and
             which don't (UI_C)
 include/    shared headers
-tools/      sim/: runs the real UI code on a computer (make sim); openocd/: config for
+tools/      bok.py: talks to a running Flipper over USB; test/: checks; sim/: runs the real UI code on a computer (make sim); openocd/: config for
             the optional SWD probe
 site/       the website: a static page. `make web` rebuilds its playable Flipper from
-            UI_C (tools/web), and `make webfont` its lettering
+            UI_C (tools/web), `make webfont` its lettering, and `make release` the firmware
+            that its installer (install.js) puts on a Flipper
 docs/       hardware notes, roadmap, toolchain setup
 ```
 

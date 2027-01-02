@@ -8,19 +8,39 @@
 #define NFC_MODE_FIFO_READ 0x9FU /* bits7:6 = 10 (FIFO op), C5:C0 = 011111 (read) --
                                      full byte per DS12484 Table 11. */
 
+#define NFC_REG_IO_CONF2 0x01U
 #define NFC_REG_OP_CONTROL 0x02U
 #define NFC_REG_MODE_DEFINITION 0x03U
 #define NFC_REG_MAIN_IRQ 0x1AU /* read-only, clears on read (DS12484 Table 62 footnote) */
 #define NFC_REG_FIFO_STATUS1 0x1EU /* byte count, low 8 bits (0-512 total) */
 #define NFC_REG_FIFO_STATUS2 0x1FU /* byte count, bits 9:8, plus overflow/underflow */
+#define NFC_REG_ISO14443A 0x05U
+#define NFC_ANTCL 0x01U /* set while several cards may answer at once */
+#define NFC_REG_AUX 0x0AU
+#define NFC_NO_CRC_RX 0x80U
+#define NFC_REG_RX_CONF1 0x0BU
+#define NFC_REG_NUM_TX_BYTES1 0x22U /* bit count, high byte */
+#define NFC_REG_NUM_TX_BYTES2 0x23U
+#define NFC_REG_AD_RESULT 0x25U
+#define NFC_REG_ANT_TUNE_A 0x26U
+#define NFC_REG_ANT_TUNE_B 0x27U
+#define NFC_REG_TX_DRIVER 0x28U
+#define NFC_REG_B_CORR_CONF1 0x0CU /* space B */
+#define NFC_REG_B_CORR_CONF2 0x0DU /* space B */
 #define NFC_REG_IC_IDENTITY 0x3FU
 
 #define NFC_CMD_SET_DEFAULT 0xC0U      /* full byte, not just a 6-bit code -- DS12484's
                                            direct-command table gives these as complete
                                            SPI byte values (0xC0/0xC1 both work; C0 is a
                                            documented don't-care bit for this command). */
-#define NFC_CMD_TRANSMIT_REQA 0xC6U    /* chip generates the 7-bit ISO14443A short frame
+#define NFC_CMD_TRANSMIT 0xC5U         /* FIFO contents, without adding a CRC */
+#define NFC_CMD_TRANSMIT_WUPA 0xC7U    /* chip generates the 7-bit ISO14443A short frame
                                            itself -- DS12484 Table 13 */
+#define NFC_CMD_ADJUST_REGULATORS 0xD6U
+#define NFC_CMD_CLEAR_FIFO 0xDBU
+#define NFC_CMD_MEASURE_VDD 0xDFU
+#define NFC_CMD_SPACE_B 0xFBU          /* prefix: the next register address is in space B */
+#define NFC_FIFO_LOAD 0x80U
 #define NFC_CMD_FIELD_ON 0xC8U         /* "NFC initial field ON": collision avoidance +
                                            field enable, auto-sets tx_en */
 
@@ -38,6 +58,7 @@
 /* Main interrupt register (0x1A) bits used here, DS12484 Table 62. */
 #define NFC_IRQ_OSC 0x80U  /* bit7 -- oscillator frequency stable */
 #define NFC_IRQ_RXE 0x10U  /* bit4 -- end of receive */
+#define NFC_IRQ_COL 0x04U  /* bit2 -- two cards answered with different bits */
 
 #define NFC_IC_FAMILY_EXPECTED 0x05U /* ic_type[4:0] = 00101 for every ST25R3916/7,
                                          DS12484 Table 117 -- independent of revision. */
@@ -90,20 +111,34 @@ static void direct_command(uint8_t code) {
   cs_deselect();
 }
 
-/* len capped low (ATQA is 2 bytes) -- a generic larger FIFO read is a later slice's
- * problem, once the actual select/anticollision sequence needs it. */
-static void fifo_read(uint8_t *out, uint8_t len) {
-  uint8_t tx[1 + 8] = {NFC_MODE_FIFO_READ};
-  uint8_t rx[1 + 8];
-  for (uint8_t i = 0; i < len; i++) {
-    tx[1 + i] = 0xFFU;
-  }
+static void write_register_b(uint8_t addr, uint8_t value) {
+  uint8_t tx[3] = {NFC_CMD_SPACE_B, NFC_MODE_WRITE | addr, value};
+  cs_select();
+  spi1_write(tx, 3);
+  cs_deselect();
+}
+
+#define FIFO_MAX 9 /* the longest frame needed here */
+
+static void fifo_read(uint8_t *out, int len) {
+  uint8_t tx[1 + FIFO_MAX] = {NFC_MODE_FIFO_READ};
+  uint8_t rx[1 + FIFO_MAX];
   cs_select();
   spi1_transfer(tx, rx, (size_t)(1 + len));
   cs_deselect();
-  for (uint8_t i = 0; i < len; i++) {
+  for (int i = 0; i < len; i++) {
     out[i] = rx[1 + i];
   }
+}
+
+static void fifo_load(const uint8_t *data, int len) {
+  uint8_t tx[1 + FIFO_MAX] = {NFC_FIFO_LOAD};
+  for (int i = 0; i < len; i++) {
+    tx[1 + i] = data[i];
+  }
+  cs_select();
+  spi1_write(tx, (size_t)(1 + len));
+  cs_deselect();
 }
 
 bool nfc_read_ic_identity(uint8_t *out_ic_identity) {
@@ -112,6 +147,33 @@ bool nfc_read_ic_identity(uint8_t *out_ic_identity) {
     *out_ic_identity = value;
   }
   return (value >> 3) == NFC_IC_FAMILY_EXPECTED;
+}
+
+/* Needs the oscillator running. */
+static void configure_analog(void) {
+  /* Tell the chip which supply it has: below 3.6V it must regulate differently. One step of
+   * the measurement is 23.4mV. */
+  direct_command(NFC_CMD_MEASURE_VDD);
+  delay_ms(1);
+  uint8_t vdd = read_register(NFC_REG_AD_RESULT);
+  uint8_t io = read_register(NFC_REG_IO_CONF2) | 0x04U; /* stronger drive on its data line */
+  if (vdd != 0) {
+    io = (uint8_t)(vdd < 154U ? io | 0x80U : io & 0x7FU);
+  }
+  write_register(NFC_REG_IO_CONF2, io);
+
+  write_register(NFC_REG_TX_DRIVER, read_register(NFC_REG_TX_DRIVER) & 0xF0U); /* full power */
+  write_register(NFC_REG_ANT_TUNE_A, 0x82U);
+  write_register(NFC_REG_ANT_TUNE_B, 0x82U);
+  write_register(NFC_REG_RX_CONF1, 0x08U); /* filter for 106kbit/s type A */
+  write_register(NFC_REG_RX_CONF1 + 1U, 0x2DU); /* automatic gain, quiet right after sending */
+  write_register(NFC_REG_RX_CONF1 + 2U, 0x00U);
+  write_register(NFC_REG_RX_CONF1 + 3U, 0x00U);
+  write_register_b(NFC_REG_B_CORR_CONF1, 0x51U);
+  write_register_b(NFC_REG_B_CORR_CONF2, 0x00U);
+  write_register(NFC_REG_AUX, read_register(NFC_REG_AUX) | NFC_NO_CRC_RX); /* checked in code */
+  direct_command(NFC_CMD_ADJUST_REGULATORS);
+  delay_ms(6);
 }
 
 bool nfc_field_on_iso14443a(void) {
@@ -129,6 +191,7 @@ bool nfc_field_on_iso14443a(void) {
     return false;
   }
 
+  configure_analog();
   write_register(NFC_REG_MODE_DEFINITION, NFC_MODE_ISO14443A_INITIATOR);
   direct_command(NFC_CMD_FIELD_ON);
   delay_ms(10); /* generous, undocumented-exact-duration wait for the field-on
@@ -137,34 +200,53 @@ bool nfc_field_on_iso14443a(void) {
   return true;
 }
 
-bool nfc_poll_for_tag(uint8_t *out_buf, uint8_t *out_len) {
-  direct_command(NFC_CMD_TRANSMIT_REQA);
+/* Waits for an answer to whatever was just sent. The interrupt register clears when read, so
+ * what it reports is collected along the way. */
+static int receive(uint8_t *rx, int max) {
+  uint8_t irq = 0;
+  uint32_t start = micros();
+  while (!(irq & (NFC_IRQ_RXE | NFC_IRQ_COL)) && micros() - start < 5000U) {
+    irq |= read_register(NFC_REG_MAIN_IRQ);
+  }
+  if (irq & NFC_IRQ_COL) {
+    return NFC_RX_COLLISION;
+  }
+  if (!(irq & NFC_IRQ_RXE)) {
+    return 0;
+  }
+  int count = read_register(NFC_REG_FIFO_STATUS1);
+  count = count > max ? max : count > FIFO_MAX ? FIFO_MAX : count;
+  fifo_read(rx, count);
+  return count;
+}
 
-  uint32_t start = systick_millis();
-  bool got_response = false;
-  while (systick_millis() - start < 50) {
-    if (read_register(NFC_REG_MAIN_IRQ) & NFC_IRQ_RXE) {
-      got_response = true;
+static int wake(uint8_t *rx, int max) {
+  direct_command(NFC_CMD_CLEAR_FIFO);
+  write_register(NFC_REG_ISO14443A, NFC_ANTCL);
+  (void)read_register(NFC_REG_MAIN_IRQ);
+  direct_command(NFC_CMD_TRANSMIT_WUPA);
+  return receive(rx, max);
+}
+
+static int exchange(const uint8_t *tx, int len, bool anticollision, uint8_t *rx, int max) {
+  direct_command(NFC_CMD_CLEAR_FIFO);
+  write_register(NFC_REG_ISO14443A, anticollision ? NFC_ANTCL : 0);
+  write_register(NFC_REG_NUM_TX_BYTES1, 0);
+  write_register(NFC_REG_NUM_TX_BYTES2, (uint8_t)(len * 8));
+  fifo_load(tx, len);
+  (void)read_register(NFC_REG_MAIN_IRQ);
+  direct_command(NFC_CMD_TRANSMIT);
+  return receive(rx, max);
+}
+
+CardResult nfc_read_card(NfcCard *out) {
+  static const NfcRadio RADIO = {wake, exchange};
+  CardResult r = CardNone;
+  for (int i = 0; i < 3; i++) { /* a card interrupted half way ignores the next wake-up */
+    r = iso14443a_read_card(&RADIO, out);
+    if (r == CardFound) {
       break;
     }
   }
-
-  if (!got_response) {
-    if (out_len) {
-      *out_len = 0;
-    }
-    return false;
-  }
-
-  uint8_t count = read_register(NFC_REG_FIFO_STATUS1); /* low 8 bits -- ATQA (2 bytes)
-                                                            never approaches the 9-bit
-                                                            range FIFO status 2 adds. */
-  if (count > 8) {
-    count = 8; /* fifo_read()'s own cap -- see its comment */
-  }
-  fifo_read(out_buf, count);
-  if (out_len) {
-    *out_len = count;
-  }
-  return true;
+  return r;
 }

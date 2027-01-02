@@ -23,3 +23,15 @@ int storage_read(const char *path, uint32_t offset, void *buf, int len);
 bool storage_write(const char *path, const void *buf, int len);
 bool storage_delete(const char *path);
 bool storage_mkdir(const char *path);
+/* Fails if `to` already exists. Also moves between folders. */
+bool storage_rename(const char *from, const char *to);
+
+/* False if there is no such file, or it is a folder. */
+bool storage_size(const char *path, uint32_t *size);
+
+/* One file at a time, for anything too big to hold in memory. No other storage call may be
+ * made between open and close. */
+bool storage_open(const char *path, bool writing);
+int storage_next(void *buf, int len); /* bytes read, 0 at the end, or -1 */
+bool storage_append(const void *buf, int len);
+bool storage_close(void);

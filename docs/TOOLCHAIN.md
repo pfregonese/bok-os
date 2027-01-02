@@ -83,6 +83,28 @@ echo 'mash 15000 1' | build/sim /tmp     # random input, with address/UB sanitiz
 
 It can't check timing, drivers or anything electrical.
 
+`make test` checks the radio decoders with jittery made-up signals, the card reading with pretend
+cards, old settings files, the backup checker, and `tools/bok.py` against the simulator through a
+pretend serial port. `tools/test/installer.js` runs the website's installer in Chrome against a
+pretend bootloader; its first lines say how to run it.
+
+## Talking to it over USB
+
+While Bok OS runs, it appears as a serial port. `tools/bok.py` finds it (macOS and Linux, nothing
+to install):
+
+```
+tools/bok.py info
+tools/bok.py log
+tools/bok.py get music/song.txt
+tools/bok.py put song.txt music/
+tools/bok.py screen picture.png
+tools/bok.py flash            # restarts into update mode, installs build/bokos.bin
+```
+
+Any serial terminal works too: type `help`. While the lock screen is up, everything except `help`
+and `info` is refused.
+
 ## Flashing: two paths, no hardware purchase required for either
 
 ### Path A — USB DFU (no probe needed)
@@ -122,8 +144,12 @@ dfu-util -a 0 -s 0x08000000:880640 -U backups/stock_firmware.bin
 ```
 That is everything up to `0x080D7000`. The Bluetooth core's area after it can't be read, and
 trying to makes the dump fail (see `HARDWARE.md`).
-Confirm you can restore it (reflash the dump, confirm the stock OS boots normally) before
-ever flashing Bok OS.
+`make check-backup` says whether a dump is complete and could start. To go back to the original:
+```
+make restore                          # or: make restore BACKUP=path/to/file.bin
+```
+It writes the dump, reads it all back and compares every byte. Without a dump, use Repair in the
+official qFlipper app while the Flipper is in DFU mode.
 
 Flash Bok OS (`make flash`, or directly):
 ```
