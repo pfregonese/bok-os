@@ -224,6 +224,9 @@ static int receive(uint8_t *rx, int max) {
 static int wake(uint8_t *rx, int max) {
   direct_command(NFC_CMD_CLEAR_FIFO);
   write_register(NFC_REG_ISO14443A, NFC_ANTCL);
+  /* With NFC_ANTCL set, the chip shifts the answer by the number of odd bits last sent: left
+   * over from an encrypted frame, that garbles it. */
+  write_register(NFC_REG_NUM_TX_BYTES2, 0);
   (void)read_register(NFC_REG_MAIN_IRQ);
   direct_command(NFC_CMD_TRANSMIT_WUPA);
   return receive(rx, max);

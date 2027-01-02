@@ -187,6 +187,7 @@ static void progress_draw(const char *doing) {
 static struct {
   char what;
   int16_t sent, got;
+  uint8_t first[3]; /* what a card said on waking */
 } trace[TRACE];
 static unsigned traced;
 
@@ -197,7 +198,12 @@ static int note_down(char what, int sent, int got) {
   return got;
 }
 static int traced_wake(uint8_t *rx, int max) {
-  return note_down('w', 0, NFC_RADIO.wake(rx, max));
+  uint8_t *first = trace[traced % TRACE].first;
+  int got = note_down('w', 0, NFC_RADIO.wake(rx, max));
+  for (int i = 0; i < 3; i++) {
+    first[i] = i < got ? rx[i] : 0;
+  }
+  return got;
 }
 static int traced_exchange(const uint8_t *tx, int len, bool anticollision, uint8_t *rx, int max) {
   return note_down('x', len, NFC_RADIO.exchange(tx, len, anticollision, rx, max));
@@ -221,6 +227,11 @@ static void log_trace(void) {
     str_add_int(s, trace[i % TRACE].sent);
     str_add(s, ">");
     str_add_int(s, trace[i % TRACE].got);
+    for (int k = 0; trace[i % TRACE].what == 'w' && k < trace[i % TRACE].got && k < 3; k++) {
+      uint8_t v = trace[i % TRACE].first[k];
+      char hex[4] = {k ? '.' : '=', "0123456789ABCDEF"[v >> 4], "0123456789ABCDEF"[v & 15], '\0'};
+      str_add(s, hex);
+    }
     if (strlen(s) > 44 || i + 1 == traced) {
       log_line(s);
       s[0] = '\0';
