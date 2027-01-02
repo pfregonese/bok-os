@@ -181,15 +181,63 @@ static void progress_draw(const char *doing) {
   text_center(64, 49, lost ? "Put it back to go on" : "Hold it still", Black);
 }
 
+/* The last exchanges with the card, for the log when something goes wrong: what was done and how
+ * many bytes or bits came back. */
+#define TRACE 32
+static struct {
+  char what;
+  int16_t sent, got;
+} trace[TRACE];
+static unsigned traced;
+
+static int note_down(char what, int sent, int got) {
+  trace[traced % TRACE].what = what;
+  trace[traced % TRACE].sent = (int16_t)sent;
+  trace[traced++ % TRACE].got = (int16_t)got;
+  return got;
+}
+static int traced_wake(uint8_t *rx, int max) {
+  return note_down('w', 0, NFC_RADIO.wake(rx, max));
+}
+static int traced_exchange(const uint8_t *tx, int len, bool anticollision, uint8_t *rx, int max) {
+  return note_down('x', len, NFC_RADIO.exchange(tx, len, anticollision, rx, max));
+}
+static int traced_bits(const uint8_t *tx, int tx_bits, uint8_t *rx, int max_bits, uint32_t timeout_us) {
+  return note_down('b', tx_bits, NFC_RADIO.bits(tx, tx_bits, rx, max_bits, timeout_us));
+}
+static const NfcRadio TRACED = {traced_wake, traced_exchange, traced_bits};
+
+static void log_trace(void) {
+  char s[64] = "nfc: lost at ";
+  str_add_int(s, job.at);
+  str_add(s, ", known ");
+  str_add_int(s, dump_known_count(job.dump));
+  log_line(s);
+  s[0] = '\0';
+  for (unsigned i = traced > TRACE ? traced - TRACE : 0; i < traced; i++) {
+    char w[2] = {trace[i % TRACE].what, '\0'};
+    str_add(s, " ");
+    str_add(s, w);
+    str_add_int(s, trace[i % TRACE].sent);
+    str_add(s, ">");
+    str_add_int(s, trace[i % TRACE].got);
+    if (strlen(s) > 44 || i + 1 == traced) {
+      log_line(s);
+      s[0] = '\0';
+    }
+  }
+}
+
 /* Works on the job for a moment. */
 static JobState work(JobState (*step)(NfcJob *, const NfcRadio *, const NfcKeys *)) {
   uint32_t start = systick_millis();
   JobState s;
   do {
-    s = step(&job, &NFC_RADIO, &keys);
+    s = step(&job, &TRACED, &keys);
   } while (s == JobWorking && systick_millis() - start < STEP_MS);
   if (s == JobLost && !lost) {
     notify_haptic(120);
+    log_trace();
   }
   lost = s == JobLost;
   return s;
