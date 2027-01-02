@@ -15,6 +15,7 @@
 #include "light.h"
 #include "log.h"
 #include "nfc.h"
+#include "../fake_card.h"
 #include "notify.h"
 #include "rtc.h"
 #include "settings.h"
@@ -195,11 +196,17 @@ static bool ir_listening;
 void nfc_init(void) {}
 void nfc_reset(void) {}
 bool nfc_field_on_iso14443a(void) { nfc_since = systick_millis(); return true; }
-CardResult nfc_read_card(NfcCard *c) { /* a card arrives after 3s, stays for 5 */
-  uint32_t t = (systick_millis() - nfc_since) % 11000U;
-  if (t < 3000U || t > 8000U) return CardNone;
-  *c = (NfcCard){{0x04, 0xB0, 0x4B, 0x0C, 0x1A, 0x2B, 0x80}, 7, {0x44, 0}, 0x00};
-  return CardFound;
+const NfcRadio NFC_RADIO = FAKE_CARD_RADIO;
+CardResult nfc_read_card(NfcCard *c) { /* a sticker arrives after 2s, and keeps what is written to it */
+  static bool made;
+  if (!made) {
+    made = true;
+    fake_reset((const uint8_t[]){0x04, 0xB0, 0x4B, 0x0C, 0x1A, 0x2B, 0x80}, 7, 0x00, 0x0F);
+    nfc_compose(&fake_card.d, "https://bok-os.com", true);
+  }
+  if (systick_millis() - nfc_since < 2000U) return CardNone;
+  CardResult r = iso14443a_read_card(&NFC_RADIO, c);
+  return r == CardNone ? iso14443a_read_card(&NFC_RADIO, c) : r;
 }
 void ir_capture_start(void) { ir_listening = true; ir_since = systick_millis(); }
 void ir_capture_stop(void) { ir_listening = false; }
@@ -223,7 +230,7 @@ void ir_send(const IrSignal *s) {
 /* ---- a small SD card in memory; gone when the page is closed ---- */
 
 #define FILES 32
-static struct { bool used, dir; char path[64]; int len; uint8_t data[1024]; } disk[FILES];
+static struct { bool used, dir; char path[64]; int len; uint8_t data[4600]; } disk[FILES];
 static bool same(const char *a, const char *b) {
   while (*a && *a == *b) { a++; b++; }
   return *a == *b;
@@ -316,3 +323,32 @@ bool storage_rename(const char *from, const char *to) {
   memcpy(disk[i].path, to, more + 1);
   return true;
 }
+
+bool storage_size(const char *p, uint32_t *size) {
+  int i = find(p);
+  if (i < 0 || disk[i].dir) return false;
+  *size = (uint32_t)disk[i].len;
+  return true;
+}
+static int open_file, open_at;
+bool storage_open(const char *p, bool writing) {
+  seed_disk();
+  if (writing && !storage_write(p, "", 0)) return false;
+  open_file = find(p);
+  open_at = 0;
+  return open_file >= 0 && !disk[open_file].dir;
+}
+int storage_next(void *b, int len) {
+  int n = disk[open_file].len - open_at;
+  n = n > len ? len : n;
+  memcpy(b, disk[open_file].data + open_at, (size_t)n);
+  open_at += n;
+  return n;
+}
+bool storage_append(const void *b, int len) {
+  if (disk[open_file].len + len > (int)sizeof disk[0].data) return false;
+  memcpy(disk[open_file].data + disk[open_file].len, b, (size_t)len);
+  disk[open_file].len += len;
+  return true;
+}
+bool storage_close(void) { return true; }

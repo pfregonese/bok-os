@@ -63,3 +63,6 @@ bool ui_tap(const InputEvent *e, Button b);
  * with it after closing; cancelling just closes. */
 #define KEYBOARD_MAX 20
 void keyboard_open(const char *title, const char *initial, void (*done)(const char *text));
+/* The same for longer text, with every symbol. */
+#define KEYBOARD_TEXT_MAX 80
+void keyboard_open_text(const char *title, const char *initial, void (*done)(const char *text));

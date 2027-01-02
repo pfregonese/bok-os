@@ -54,8 +54,8 @@ LDLIBS := -lgcc
 DRIVERS_C := buttons clock gpio systick usart spi spi1 i2c light battery rtc display sdcard \
              diskio storage cc1101 ir nfc input notify heap task sys log usb libc_shim main
 # No hardware access in these, so they also build on a computer (tools/sim).
-UI_C := canvas text ui str settings keyboard ir_decode subghz_decode iso14443a hen splash \
-        app_home app_menu app_radio app_ir app_files app_clock app_games app_settings app_lock
+UI_C := canvas text ui str settings keyboard ir_decode subghz_decode iso14443a crypto1 nfc_dump nfc_file hen splash \
+        app_home app_menu app_radio app_nfc app_ir app_files app_clock app_games app_settings app_lock
 # The USB command line: no hardware access either, but the website doesn't need it.
 SHELL_C := shell
 SRCS_C := $(DRIVERS_C:%=kernel/%.c) $(UI_C:%=kernel/%.c) $(SHELL_C:%=kernel/%.c)
@@ -139,7 +139,8 @@ $(SIM): tools/sim/sim.c $(UI_C:%=kernel/%.c) $(SHELL_C:%=kernel/%.c) $(wildcard 
 .PHONY: sim
 
 # Decoders, card reading and settings files, checked with made-up signals, cards and files.
-TEST_SRCS := tools/test/test.c kernel/subghz_decode.c kernel/iso14443a.c kernel/settings.c kernel/str.c
+TEST_SRCS := tools/test/test.c kernel/subghz_decode.c kernel/iso14443a.c kernel/crypto1.c \
+             kernel/nfc_dump.c kernel/nfc_file.c kernel/settings.c kernel/str.c
 test: $(SIM)
 	@mkdir -p $(BUILD_DIR)
 	cc -std=gnu11 -g -O2 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all \

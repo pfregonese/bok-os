@@ -1,6 +1,7 @@
 /* Tests for the parts that can be proven on a computer: make test */
 #include "../fake_remote.h"
 #include "iso14443a.h"
+#include "../fake_card.h"
 #include "settings.h"
 #include "storage.h"
 #include "str.h"
@@ -213,7 +214,7 @@ static int fake_exchange(const uint8_t *tx, int len, bool anticollision, uint8_t
 }
 
 static void test_nfc(void) {
-  static const NfcRadio RADIO = {fake_wake, fake_exchange};
+  static const NfcRadio RADIO = {fake_wake, fake_exchange, NULL};
   NfcCard c;
   /* Worked examples from ISO/IEC 14443-3 annex B. */
   CHECK(iso14443a_crc((const uint8_t[]){0x00, 0x00}, 2) == 0x1EA0);
@@ -311,10 +312,241 @@ static void test_str(void) {
   CHECK(str_equal("a", "a") && !str_equal("a", "ab") && !str_equal("ab", "a"));
 }
 
+/* ---- reading and writing whole cards ---- */
+
+static char disk[20000];
+static int disk_len, disk_at;
+bool storage_open(const char *p, bool writing) {
+  (void)p;
+  disk_at = 0;
+  disk_len = writing ? 0 : disk_len;
+  return true;
+}
+int storage_next(void *b, int len) {
+  int n = disk_len - disk_at < len ? disk_len - disk_at : len;
+  memcpy(b, disk + disk_at, (size_t)n);
+  disk_at += n;
+  return n;
+}
+bool storage_append(const void *b, int len) {
+  memcpy(disk + disk_len, b, (size_t)len);
+  disk_len += len;
+  return true;
+}
+bool storage_close(void) { return true; }
+
+static const NfcRadio CARD_RADIO = FAKE_CARD_RADIO;
+static NfcKeys all_keys;
+static NfcDump seen, again;
+
+/* Runs a job to its end, putting the card back whenever it goes missing. */
+static JobState finish(NfcJob *job, JobState (*step)(NfcJob *, const NfcRadio *, const NfcKeys *), int leave_every) {
+  for (int i = 0; i < 3000; i++) {
+    JobState s = step(job, &CARD_RADIO, &all_keys);
+    if (s == JobLost) {
+      fake_card.here = true;
+      fake_card.leave_after = leave_every;
+    } else if (s != JobWorking) {
+      return s;
+    }
+  }
+  return JobLost;
+}
+
+static JobState read_it(int leave_every) {
+  NfcJob job;
+  memset(&seen, 0, sizeof seen);
+  seen.card = fake_card.d.card;
+  fake_card.here = true;
+  fake_card.leave_after = leave_every;
+  nfc_read_begin(&job, &seen);
+  JobState s = finish(&job, nfc_read_step, leave_every);
+  fake_card.leave_after = 0;
+  return s;
+}
+
+static int write_it(NfcDump *from, int leave_every, JobState want) {
+  NfcJob job;
+  fake_card.here = true;
+  fake_card.leave_after = leave_every;
+  nfc_write_begin(&job, from, &fake_card.d.card);
+  CHECK(finish(&job, nfc_write_step, leave_every) == want);
+  fake_card.leave_after = 0;
+  return job.missed;
+}
+
+static bool same_contents(const NfcDump *a, const NfcDump *b) {
+  return a->kind == b->kind && a->units == b->units && !memcmp(a->data, b->data, (size_t)(a->units * dump_unit_size(a)));
+}
+
+static void test_crypto1(void) {
+  /* A published recording of a card and a reader opening a sector with FFFFFFFFFFFF. */
+  const uint8_t key[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  uint32_t uid = __builtin_bswap32(0x9c599b32), nonce = __builtin_bswap32(0x82a4166c);
+  uint32_t reader = __builtin_bswap32(0xa1e458ce);
+  Crypto1 c;
+  crypto1_init(&c, key);
+  crypto1_word(&c, uid ^ nonce);
+  for (int i = 0; i < 32; i++) {
+    crypto1_bit(&c, (reader >> i & 1) ^ crypto1_peek(&c));
+  }
+  CHECK((__builtin_bswap32(0x6eea41e0) ^ crypto1_word(&c, 0)) == crypto1_nonce_after(nonce, 64));
+  CHECK((__builtin_bswap32(0x5cadf439) ^ crypto1_word(&c, 0)) == crypto1_nonce_after(nonce, 96));
+}
+
+static void test_cards(void) {
+  static const uint8_t ID[7] = {0x04, 0xA2, 0x3B, 0x1C, 0x5D, 0x6E, 0x80};
+  static const struct { uint8_t sak, size; int id, units, user; } KINDS[] = {
+      {0x00, 0, 7, 16, 12}, {0x00, 0x0B, 7, 20, 12}, {0x00, 0x0E, 7, 41, 32}, {0x00, 0x0F, 7, 45, 36},
+      {0x00, 0x11, 7, 135, 126}, {0x00, 0x13, 7, 231, 222}, {0x09, 0, 4, 20, 14}, {0x08, 0, 4, 64, 47},
+      {0x88, 0, 4, 64, 47}, {0x08, 0, 7, 64, 47}, {0x18, 0, 4, 256, 215}};
+  all_keys = (NfcKeys){NFC_FACTORY_KEYS, NFC_FACTORY_KEY_COUNT};
+  char text[NDEF_TEXT_MAX + 32];
+  bool link;
+  for (unsigned k = 0; k < sizeof KINDS / sizeof KINDS[0]; k++) {
+    fake_reset(ID, KINDS[k].id, KINDS[k].sak, KINDS[k].size);
+    NfcDump *d = &fake_card.d;
+    CHECK(d->units == KINDS[k].units);
+    int free_units = 0;
+    for (int u = 0; u < d->units; u++) {
+      if (nfc_can_write(d, u)) {
+        free_units++;
+        for (int i = 0; i < dump_unit_size(d); i++) {
+          d->data[u * dump_unit_size(d) + i] = (uint8_t)rand();
+        }
+      }
+    }
+    CHECK(free_units == KINDS[k].user);
+
+    CHECK(read_it(0) == JobDone);
+    CHECK(dump_known_count(&seen) == seen.units && same_contents(&seen, d));
+    CHECK(read_it(23) == JobDone); /* the same when the card keeps slipping away */
+    CHECK(same_contents(&seen, d));
+
+    /* Through a file, and onto a blank card of the same kind */
+    CHECK(nfc_file_save("x", &seen));
+    memset(&again, 0xEE, sizeof again);
+    CHECK(nfc_file_load("x", &again));
+    CHECK(same_contents(&seen, &again) && !memcmp(seen.known, again.known, sizeof seen.known));
+    CHECK(!memcmp(&seen.card, &again.card, sizeof seen.card) && !memcmp(seen.version, again.version, 8));
+    uint8_t other[7] = {0x04, 9, 8, 7, 6, 5, 4};
+    for (int slip = 0; slip < 2; slip++) {
+      fake_reset(other, KINDS[k].id, KINDS[k].sak, KINDS[k].size);
+      static NfcDump blank;
+      blank = *d;
+      CHECK(write_it(&again, slip ? 31 : 0, JobDone) == 0);
+      CHECK(fake_card.bad_writes == 0 && fake_card.writes >= KINDS[k].user);
+      for (int u = 0; u < d->units; u++) { /* everything that isn't free space is untouched */
+        int n = dump_unit_size(d);
+        CHECK(!memcmp(&d->data[u * n], nfc_can_write(d, u) ? &again.data[u * n] : &blank.data[u * n], (size_t)n));
+      }
+    }
+    int writes = fake_card.writes;
+    CHECK(write_it(&again, 0, JobDone) == 0 && fake_card.writes == writes); /* already right: no wear */
+
+    /* A link, then text over it, then nothing */
+    seen.card = d->card;
+    CHECK(nfc_identify(&CARD_RADIO, &seen) && nfc_compose(&seen, "bok-os.com/a?b=1", true));
+    CHECK(write_it(&seen, 0, JobDone) == 0 && read_it(0) == JobDone);
+    CHECK(nfc_find_text(&seen, text, &link) && link && !strcmp(text, "https://bok-os.com/a?b=1"));
+    dump_prepare(&seen);
+    CHECK(nfc_compose(&seen, "Hello!", false) && write_it(&seen, 0, JobDone) == 0 && read_it(0) == JobDone);
+    CHECK(nfc_find_text(&seen, text, &link) && !link && !strcmp(text, "Hello!"));
+    dump_prepare(&seen);
+    CHECK(nfc_compose(&seen, NULL, false) && write_it(&seen, 0, JobDone) == 0 && read_it(0) == JobDone);
+    CHECK(!nfc_find_text(&seen, text, &link) && fake_card.bad_writes == 0);
+    int at = 0;
+    for (int u = 0; u < seen.units; u++) {
+      for (int i = 0; i < dump_unit_size(&seen) && nfc_can_write(&seen, u); i++, at++) {
+        bool start = seen.kind == DumpClassic && u < 4; /* the directory is left alone */
+        CHECK(start || seen.data[u * dump_unit_size(&seen) + i] == 0 || at < 3 + (seen.kind == DumpClassic ? 32 : 0));
+      }
+    }
+  }
+
+  /* A sector with somebody else's keys stays shut, and is reported, not guessed at */
+  fake_reset(ID, 4, 0x08, 0);
+  static const uint8_t SECRET[6] = {1, 2, 3, 4, 5, 6};
+  memcpy(&fake_card.d.data[7 * 16], SECRET, 6);
+  memcpy(&fake_card.d.data[7 * 16 + 10], SECRET, 6);
+  CHECK(read_it(0) == JobDone && dump_known_count(&seen) == 60 && !dump_known(&seen, 4));
+  CHECK(nfc_file_save("x", &seen) && nfc_file_load("x", &again) && dump_known_count(&again) == 60);
+  dump_prepare(&seen);
+  CHECK(nfc_compose(&seen, "secret?", false) && write_it(&seen, 0, JobDone) == 2 && fake_card.writes == 0);
+  NfcKey more[2];
+  memcpy(more[0], NFC_FACTORY_KEYS[0], 6);
+  memcpy(more[1], SECRET, 6);
+  all_keys = (NfcKeys){more, 2}; /* ...until its key is given */
+  CHECK(read_it(0) == JobDone && dump_known_count(&seen) == 64);
+  CHECK(!memcmp(&seen.data[7 * 16], &fake_card.d.data[7 * 16], 16));
+  /* Only key B known, and it may not read key A's place */
+  fake_card.d.data[7 * 16] = 0x99;
+  memcpy(&fake_card.d.data[7 * 16 + 6], (const uint8_t[]){0x7F, 0x07, 0x88, 0x69}, 4); /* C3 and C2 set: B is hidden */
+  CHECK(read_it(0) == JobDone && dump_known_count(&seen) == 63 && !dump_known(&seen, 7) && dump_known(&seen, 4));
+  all_keys = (NfcKeys){NFC_FACTORY_KEYS, NFC_FACTORY_KEY_COUNT};
+
+  /* Refusals */
+  fake_reset(ID, 7, 0x00, 0x0F);
+  fake_card.stuck = 1U << 1; /* pages 4 to 7 */
+  seen.card = fake_card.d.card;
+  CHECK(nfc_identify(&CARD_RADIO, &seen) && nfc_compose(&seen, "bok-os.com", true) && write_it(&seen, 0, JobDone) > 0);
+  fake_reset(ID, 7, 0x00, 0x11);
+  write_it(&seen, 0, JobRefused); /* NTAG213 contents on an NTAG215: its last pages are settings */
+  CHECK(fake_card.writes == 0);
+  fake_reset(ID, 4, 0x20, 0);
+  CHECK(read_it(0) == JobRefused && seen.kind == DumpNone);
+  CHECK(nfc_file_save("x", &seen) && nfc_file_load("x", &again) && again.kind == DumpNone && again.card.uid_len == 4);
+
+  /* Composing */
+  fake_reset(ID, 7, 0x00, 0);
+  seen = fake_card.d;
+  char big[NDEF_TEXT_MAX + 2];
+  memset(big, 'x', sizeof big);
+  big[40] = '\0';
+  CHECK(!nfc_compose(&seen, big, false)); /* 48 bytes of room, 9 of them overhead */
+  big[39] = '\0';
+  CHECK(nfc_compose(&seen, big, false) == (39 + 10 <= 48));
+  CHECK(!nfc_compose(&seen, "", false));
+  /* As phones store it, for comparison: NFC Forum's URI and text records */
+  static const uint8_t URI[] = {0x03, 0x0F, 0xD1, 0x01, 0x0B, 'U', 0x04, 'b', 'o', 'k', '-', 'o', 's', '.', 'c', 'o', 'm', 0xFE};
+  CHECK(nfc_compose(&seen, "https://bok-os.com", true) && !memcmp(&seen.data[16], URI, sizeof URI));
+  CHECK(nfc_compose(&seen, "tel:123", true) && seen.data[16 + 6] == 5);
+  CHECK(nfc_compose(&seen, "https://www.a.b", true) && seen.data[16 + 6] == 2);
+
+  /* Files that aren't what they seem must fail or load, but never misbehave */
+  fake_reset(ID, 4, 0x08, 0);
+  CHECK(read_it(0) == JobDone && nfc_file_save("x", &seen));
+  static char good[sizeof disk];
+  int good_len = disk_len;
+  memcpy(good, disk, sizeof good);
+  for (int i = 0; i < 3000; i++) {
+    memcpy(disk, good, sizeof good);
+    disk_len = rand() % 3 ? good_len : rand() % good_len;
+    for (int n = rand() % 6; n > 0; n--) {
+      disk[rand() % good_len] = (char)rand();
+    }
+    if (nfc_file_load("x", &again)) {
+      CHECK(again.units <= 256 && again.card.uid_len <= 10);
+      nfc_find_text(&again, text, &link);
+    }
+  }
+  for (int i = 0; i < 20000; i++) { /* and random bytes on a card */
+    fake_reset(ID, 7, 0x00, 0x0F);
+    seen = fake_card.d;
+    memset(seen.known, 0xFF, sizeof seen.known);
+    for (int b = 16; b < 180; b++) {
+      seen.data[b] = (uint8_t)(rand() % 4 ? rand() : (const uint8_t[]){0x03, 0xD1, 1, 'U', 'T', 0xFF, 0}[rand() % 7]);
+    }
+    nfc_find_text(&seen, text, &link);
+  }
+}
+
 int main(void) {
   srand(7);
   test_str();
   test_nfc();
+  test_crypto1();
+  test_cards();
   test_settings();
   test_subghz();
   printf("%d checks, %d failed\n", checks, failures);

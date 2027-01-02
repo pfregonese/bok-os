@@ -320,7 +320,11 @@ Three faults that only the device could show, all fixed the same evening:
 - The charger arrived with charging switched off, and nothing turned it back on
   (`kernel/battery.c`). Measured afterwards: 967 mA into the battery.
 
-- [ ] NFC: reads a card's type and ID (ISO 14443-A, 4, 7 and 10 bytes).
+- [x] NFC: reads a card's type and ID (ISO 14443-A, 4, 7 and 10 bytes). Confirmed with a blank
+      MIFARE Classic 1K.
+- [ ] NFC: reads what is stored on MIFARE Classic, Ultralight and NTAG cards, saves it to the SD
+      card as the official firmware's `.nfc` files, and writes links, text, a saved card or
+      nothing at all. Every write is read back (`kernel/nfc_dump.c`, `kernel/app_nfc.c`).
 - [ ] Sub-GHz "Remotes" view: names PT2262/EV1527, CAME, Nice FLO and rolling-code remotes.
       Fixed codes are shown; rolling codes are only named, never shown or kept. Listening only.
 - [ ] Infrared: buttons grouped by device, with rename, move and delete.
@@ -331,6 +335,10 @@ Three faults that only the device could show, all fixed the same evening:
 - [ ] A new startup animation, about five seconds, with backlight, LED, sound and vibration.
 - [x] Web installer: install, over WebUSB (`site/install.js`), from a Mac.
 - [ ] Web installer: putting a backup back, and Windows and Linux.
+
+NFC opens MIFARE Classic sectors with the factory keys and keys the user typed in
+(`BOKOS/NFC/keys.txt`), and nothing else: it does not work out keys it wasn't given. It never
+writes a card's ID, keys, lock bits or settings, since a mistake there can't be undone.
 
 The PIN keeps casual hands out. It isn't encryption: anyone can take the SD card out, or read the
 chip in DFU mode.

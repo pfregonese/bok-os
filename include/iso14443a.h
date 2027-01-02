@@ -28,8 +28,15 @@ typedef struct {
   /* Sends whole bytes and returns how many came back, 0 for silence, or NFC_RX_COLLISION.
    * `anticollision` marks the frames in which several cards may answer together. */
   int (*exchange)(const uint8_t *tx, int len, bool anticollision, uint8_t *rx, int max);
+  /* Sends and receives exactly these bits, lowest bit of each byte first, with parity bits
+   * included as ordinary bits: encrypted cards scramble those too. Returns how many bits came
+   * back, 0 for silence. */
+  int (*bits)(const uint8_t *tx, int tx_bits, uint8_t *rx, int max_bits, uint32_t timeout_us);
 } NfcRadio;
 
+/* Wakes a card, reads its ID and leaves it selected, ready for commands. */
+CardResult iso14443a_select(const NfcRadio *radio, NfcCard *out);
+/* The same, then puts it back to rest. */
 CardResult iso14443a_read_card(const NfcRadio *radio, NfcCard *out);
 
 /* What kind of card the SAK and ATQA suggest. Several products share the same answers, so this

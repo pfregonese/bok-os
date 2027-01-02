@@ -49,3 +49,6 @@ bool nfc_field_on_iso14443a(void);
 /* Looks for one ISO14443A card and reads its ID. Takes a few milliseconds if there is no card
  * and under 50 if there is. */
 CardResult nfc_read_card(NfcCard *out);
+
+/* The chip as the card logic sees it: kernel/iso14443a.c and kernel/nfc_dump.c. */
+extern const NfcRadio NFC_RADIO;

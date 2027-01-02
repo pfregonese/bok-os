@@ -31,6 +31,7 @@
 #include "ir.h"
 #include "light.h"
 #include "nfc.h"
+#include "../fake_card.h"
 #include "notify.h"
 #include "rtc.h"
 #include "settings.h"
@@ -117,16 +118,21 @@ int cc1101_read_rssi_dbm(void) {
 void nfc_init(void) {}
 void nfc_reset(void) {}
 bool nfc_field_on_iso14443a(void) { return true; }
-CardResult nfc_read_card(NfcCard *c) { /* set tag 0 none, 1-3 kinds of card, 4 two at once, 5 too far */
-  static const NfcCard CARDS[] = {{{0x04, 0xA2, 0x3B, 0x1C, 0x5D, 0x6E, 0x80}, 7, {0x44, 0}, 0x00},
-                                  {{0xDE, 0xAD, 0xBE, 0xEF}, 4, {0x04, 0}, 0x08},
-                                  {{0x08, 0x51, 0x9C, 0x22}, 4, {0x04, 0}, 0x20},
-                                  {{4, 1, 2, 3, 4, 5, 6, 7, 8, 0xFF}, 10, {0x84, 0}, 0x20}};
+const NfcRadio NFC_RADIO = FAKE_CARD_RADIO;
+static void put_tag(int kind) { /* set tag 0 none, 1 NTAG213, 2 Classic 1K, 3 phone, 4 two at once, 5 too far, 6 bank card */
+  static const uint8_t ID[] = {0x04, 0xA2, 0x3B, 0x1C, 0x5D, 0x6E, 0x80, 1, 2, 3}, PLAIN[] = {0xDE, 0xAD, 0xBE, 0xEF}, PHONE[] = {0x08, 0x51, 0x9C, 0x22};
+  has_tag = kind;
+  if (kind == 1) fake_reset(ID, 7, 0x00, 0x0F);
+  else if (kind == 2) fake_reset(PLAIN, 4, 0x08, 0);
+  else if (kind == 3) fake_reset(PHONE, 4, 0x20, 0);
+  else if (kind == 6) fake_reset(ID, 10, 0x20, 0);
+  else fake_card.here = false;
+}
+CardResult nfc_read_card(NfcCard *c) {
   if (has_tag == 4) return CardSeveral;
   if (has_tag == 5) return CardUnstable;
-  if (has_tag < 1) return CardNone;
-  *c = CARDS[has_tag == 6 ? 3 : has_tag - 1];
-  return CardFound;
+  CardResult r = iso14443a_read_card(&NFC_RADIO, c);
+  return r == CardNone ? iso14443a_read_card(&NFC_RADIO, c) : r;
 }
 void ir_capture_start(void) {}
 void ir_capture_stop(void) {}
@@ -295,7 +301,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(a, "shot")) shot(dir, b);
     else if (!strcmp(a, "boot")) { boot_limit = v; if (!setjmp(restarted)) boot_animation(); boot_limit = 0; }
     else if (!strcmp(a, "set")) {
-      if (!strcmp(b, "card")) has_card = v; else if (!strcmp(b, "tag")) has_tag = v;
+      if (!strcmp(b, "card")) has_card = v; else if (!strcmp(b, "tag")) put_tag(v);
       else if (!strcmp(b, "ir")) has_ir = v; else if (!strcmp(b, "rtc")) has_rtc = v;
       else if (!strcmp(b, "gauge")) has_gauge = v; else if (!strcmp(b, "usb")) has_usb = v;
       else if (!strcmp(b, "percent")) percent = v; else if (!strcmp(b, "ma")) milliamps = v;
@@ -318,7 +324,7 @@ int main(int argc, char **argv) {
         held[k] = rand() % 2; nav_frame(); if (t) push(k, InputShort); nav_frame();
         if (rand() % 50 == 0) has_card = !has_card;
         if (rand() % 20 == 0) has_ir = 1;
-        if (rand() % 30 == 0) has_tag = rand() % 6;
+        if (rand() % 30 == 0) put_tag(rand() % 7);
         if (rand() % 60 == 0) { remote = rand() % (FAKE_KINDS + 1) - 1; remote_code = (uint32_t)rand(); }
         if (rand() % 90 == 0) settings.meals = (uint16_t)(rand() % 240);
         if (ui_locked()) { locks++; if (rand() % 60 == 0) { settings.lock = LockOff; ui_unlock(); } }

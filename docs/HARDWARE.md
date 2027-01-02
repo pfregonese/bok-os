@@ -349,3 +349,16 @@ app logic from either:
   correct upstream to vendor from.
 
 See `docs/TOOLCHAIN.md` for the `git submodule update --init` command.
+
+### Reading and writing cards
+
+- Cards are talked to with the chip's own parity handling off (ISO14443A register `0x05`,
+  `no_tx_par` and `no_rx_par`) and frames sent as plain bits, nine to a byte. MIFARE Classic
+  scrambles its parity bits along with the data, so the chip can't check them; tags use the same
+  path to keep one code path. Transmit length is a bit count (`0x22`/`0x23`); received length is
+  FIFO status 1 and 2 (`0x1E`/`0x1F`), whose bits 3:1 say how many bits the last byte holds. A
+  card's "yes" is only 4 bits long.
+- A MIFARE Classic card that refuses anything goes silent until it is woken and selected again, so
+  every failed key or block is followed by a fresh selection.
+- `tools/fake_card.h` answers like these cards, bit for bit, for the tests, the simulator and the
+  website. The cipher itself is checked against a published recording of a real card.

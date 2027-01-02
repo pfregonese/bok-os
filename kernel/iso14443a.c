@@ -24,7 +24,7 @@ static void add_crc(uint8_t *frame, int len) {
   frame[len + 1] = (uint8_t)(crc >> 8);
 }
 
-CardResult iso14443a_read_card(const NfcRadio *radio, NfcCard *out) {
+CardResult iso14443a_select(const NfcRadio *radio, NfcCard *out) {
   static const uint8_t LEVEL[3] = {0x93, 0x95, 0x97};
   NfcCard card = {0};
   uint8_t rx[8];
@@ -73,14 +73,21 @@ CardResult iso14443a_read_card(const NfcRadio *radio, NfcCard *out) {
     memcpy(&card.uid[card.uid_len], &part[skip], (size_t)(4 - skip));
     card.uid_len = (uint8_t)(card.uid_len + 4 - skip);
     if (!more) {
-      uint8_t halt[4] = {0x50, 0x00}; /* rest until the next wake; it doesn't answer this */
-      add_crc(halt, 2);
-      radio->exchange(halt, 4, false, rx, sizeof rx);
       *out = card;
       return CardFound;
     }
   }
   return CardUnstable;
+}
+
+CardResult iso14443a_read_card(const NfcRadio *radio, NfcCard *out) {
+  CardResult r = iso14443a_select(radio, out);
+  if (r == CardFound) {
+    uint8_t halt[4] = {0x50, 0x00}, rx[8]; /* rest until the next wake; it doesn't answer this */
+    add_crc(halt, 2);
+    radio->exchange(halt, 4, false, rx, sizeof rx);
+  }
+  return r;
 }
 
 const char *iso14443a_describe(const NfcCard *c) {

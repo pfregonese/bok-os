@@ -13,8 +13,9 @@
 #define NFC_REG_MODE_DEFINITION 0x03U
 #define NFC_REG_MAIN_IRQ 0x1AU /* read-only, clears on read (DS12484 Table 62 footnote) */
 #define NFC_REG_FIFO_STATUS1 0x1EU /* byte count, low 8 bits (0-512 total) */
-#define NFC_REG_FIFO_STATUS2 0x1FU /* byte count, bits 9:8, plus overflow/underflow */
+#define NFC_REG_FIFO_STATUS2 0x1FU /* byte count, bits 9:8, and bits in the last byte (3:1) */
 #define NFC_REG_ISO14443A 0x05U
+#define NFC_RAW_PARITY 0xC0U /* parity bits are sent and received as they are */
 #define NFC_ANTCL 0x01U /* set while several cards may answer at once */
 #define NFC_REG_AUX 0x0AU
 #define NFC_NO_CRC_RX 0x80U
@@ -118,7 +119,7 @@ static void write_register_b(uint8_t addr, uint8_t value) {
   cs_deselect();
 }
 
-#define FIFO_MAX 9 /* the longest frame needed here */
+#define FIFO_MAX 24 /* the longest frame needed here: 18 bytes with their parity bits is 21 */
 
 static void fifo_read(uint8_t *out, int len) {
   uint8_t tx[1 + FIFO_MAX] = {NFC_MODE_FIFO_READ};
@@ -239,11 +240,39 @@ static int exchange(const uint8_t *tx, int len, bool anticollision, uint8_t *rx,
   return receive(rx, max);
 }
 
+static int bits(const uint8_t *tx, int tx_bits, uint8_t *rx, int max_bits, uint32_t timeout_us) {
+  direct_command(NFC_CMD_CLEAR_FIFO);
+  write_register(NFC_REG_ISO14443A, NFC_RAW_PARITY);
+  write_register(NFC_REG_NUM_TX_BYTES1, (uint8_t)(tx_bits >> 8)); /* whole bytes * 8 + bits left */
+  write_register(NFC_REG_NUM_TX_BYTES2, (uint8_t)tx_bits);
+  fifo_load(tx, (tx_bits + 7) / 8);
+  (void)read_register(NFC_REG_MAIN_IRQ);
+  direct_command(NFC_CMD_TRANSMIT);
+  uint8_t irq = 0;
+  uint32_t start = micros();
+  while (!(irq & NFC_IRQ_RXE)) {
+    if (micros() - start > timeout_us) {
+      return 0;
+    }
+    irq |= read_register(NFC_REG_MAIN_IRQ);
+  }
+  uint8_t more = read_register(NFC_REG_FIFO_STATUS2);
+  int bytes = read_register(NFC_REG_FIFO_STATUS1) | (more & 0xC0) << 2;
+  int last = more >> 1 & 7; /* bits used in the last byte, 0 if it is full */
+  int count = last ? (bytes - 1) * 8 + last : bytes * 8;
+  if (bytes == 0 || bytes > FIFO_MAX || count > max_bits) {
+    return 0;
+  }
+  fifo_read(rx, bytes);
+  return count;
+}
+
+const NfcRadio NFC_RADIO = {wake, exchange, bits};
+
 CardResult nfc_read_card(NfcCard *out) {
-  static const NfcRadio RADIO = {wake, exchange};
   CardResult r = CardNone;
   for (int i = 0; i < 3; i++) { /* a card interrupted half way ignores the next wake-up */
-    r = iso14443a_read_card(&RADIO, out);
+    r = iso14443a_read_card(&NFC_RADIO, out);
     if (r == CardFound) {
       break;
     }
