@@ -28,6 +28,8 @@
 #define NFC_REG_TX_DRIVER 0x28U
 #define NFC_REG_B_CORR_CONF1 0x0CU /* space B */
 #define NFC_REG_B_CORR_CONF2 0x0DU /* space B */
+#define NFC_REG_AUX_DISPLAY 0x31U
+#define NFC_OSC_OK 0x10U /* the oscillator is running steadily now */
 #define NFC_REG_IC_IDENTITY 0x3FU
 
 #define NFC_CMD_SET_DEFAULT 0xC0U      /* full byte, not just a 6-bit code -- DS12484's
@@ -183,7 +185,8 @@ bool nfc_field_on_iso14443a(void) {
   uint32_t start = systick_millis();
   bool osc_stable = false;
   while (systick_millis() - start < 100) {
-    if (read_register(NFC_REG_MAIN_IRQ) & NFC_IRQ_OSC) {
+    /* The interrupt is reported once and can be missed, so the state is checked as well. */
+    if ((read_register(NFC_REG_MAIN_IRQ) & NFC_IRQ_OSC) || (read_register(NFC_REG_AUX_DISPLAY) & NFC_OSC_OK)) {
       osc_stable = true;
       break;
     }

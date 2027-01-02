@@ -117,10 +117,13 @@ static NfcJob job;
 static void radio_on(void) {
   load_keys();
   nfc_init();
-  nfc_reset();
-  chip_failed = !nfc_field_on_iso14443a();
-  if (chip_failed) {
-    log_line("nfc: chip not ready");
+  chip_failed = true;
+  for (int i = 0; i < 3 && chip_failed; i++) {
+    nfc_reset();
+    chip_failed = !nfc_field_on_iso14443a();
+    if (chip_failed) {
+      log_line("nfc: chip not ready");
+    }
   }
   seen = CardNone;
   lost = false;
