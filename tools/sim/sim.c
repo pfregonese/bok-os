@@ -15,6 +15,7 @@
  *                                         print its path (see tools/bok.py --port)
  *   mash <count> <seed>                   random input, for crash hunting
  */
+#define _GNU_SOURCE /* pretend serial ports, on Linux */
 #include "../fake_remote.h"
 #include "log.h"
 #include "shell.h"
