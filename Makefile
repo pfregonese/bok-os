@@ -119,4 +119,21 @@ $(SIM): tools/sim/sim.c $(UI_C:%=kernel/%.c) $(wildcard include/*.h)
 	  -iquote include tools/sim/sim.c $(UI_C:%=kernel/%.c) -o $@
 .PHONY: sim
 
+# The same UI code as WebAssembly, for the playable Flipper on the website: see tools/web.
+# Needs a clang with the wasm32 target, plus wasm-ld (brew install lld).
+WEB_SRCS := tools/web/web.c kernel/input.c kernel/libc_shim.c $(UI_C:%=kernel/%.c)
+web: site/bokos.wasm
+site/bokos.wasm: $(WEB_SRCS) $(wildcard include/*.h)
+	clang --target=wasm32 -std=gnu11 -O2 -Wall -Wextra -ffreestanding -fno-builtin -nostdlib \
+	  -Iinclude -DBOKOS_VERSION='"web"' -Wl,--no-entry -Wl,-z,stack-size=65536 -Wl,--strip-all \
+	  $(WEB_SRCS) -o $@
+
+# The device's lettering as a web font. Needs: pip install fonttools brotli
+webfont:
+	@mkdir -p $(BUILD_DIR)
+	cc -iquote include tools/web/dump_font.c kernel/text.c kernel/canvas.c -o $(BUILD_DIR)/dump_font
+	$(BUILD_DIR)/dump_font > $(BUILD_DIR)/font.txt
+	python3 tools/web/make_font.py $(BUILD_DIR)/font.txt site/fonts/bok-pixel.woff2
+.PHONY: web webfont
+
 -include $(DEPS)

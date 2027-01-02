@@ -57,6 +57,8 @@ kernel/     scheduler, drivers, the UI framework (canvas.c, text.c, ui.c) and th
 include/    shared headers
 tools/      sim/: runs the real UI code on a computer (make sim); openocd/: config for
             the optional SWD probe
+site/       the website: a static page. `make web` rebuilds its playable Flipper from
+            UI_C (tools/web), and `make webfont` its lettering
 docs/       hardware notes, roadmap, toolchain setup
 ```
 

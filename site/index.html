@@ -1,696 +1,195 @@
-<title>Bok OS</title>
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link
-  href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Spectral:ital@1&display=swap"
-  rel="stylesheet"
-/>
-<style>
-  /*
-    Single committed visual world: an amber-phosphor serial console, circa a late-80s
-    debug terminal, rendered as a scrolling boot log. There is no "light mode" amber CRT —
-    the dark ground IS the subject, so colors are painted explicitly rather than token-
-    switched between themes. See artifact-design notes: deliberate single-theme commit.
-  */
-  :root {
-    --bg: #0c0f0b;
-    --bg-raised: #11150f;
-    --bg-sunken: #080a07;
-    --amber: #ffb400;
-    --amber-dim: #8a6a1f;
-    --amber-glow: rgba(255, 180, 0, 0.35);
-    --green: #5a9463;
-    --green-dim: #35472f;
-    --red: #d1554e;
-    --red-dim: #4a2622;
-    --paper: #eee8d6;
-    --paper-dim: #9c9682;
-    --line: #2c3024;
-    --mono-display: "JetBrains Mono", "Courier New", monospace;
-    --mono-body: "IBM Plex Mono", "Courier New", monospace;
-    --serif-accent: "Spectral", Georgia, serif;
-  }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bok OS: a from-scratch operating system for the Flipper Zero</title>
+<meta name="description" content="Bok OS is an operating system for the Flipper Zero, written from scratch and starring a hen. Play with it in your browser.">
+<meta name="theme-color" content="#FF8C14">
+<meta property="og:title" content="Bok OS. It will make you bok.">
+<meta property="og:description" content="An operating system for the Flipper Zero, written from scratch. Play with it in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pfregonese.github.io/bok-os/">
+<meta property="og:image" content="https://pfregonese.github.io/bok-os/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preload" href="fonts/bok-pixel.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="flipper.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#hen">Skip to content</a>
 
-  * { box-sizing: border-box; }
-
-  html { background: var(--bg); }
-
-  body {
-    margin: 0;
-    background: var(--bg);
-    background-image:
-      radial-gradient(circle at 1px 1px, rgba(255, 180, 0, 0.07) 1px, transparent 0);
-    background-size: 28px 28px;
-    color: var(--paper);
-    font-family: var(--mono-body);
-    font-size: 16px;
-    line-height: 1.65;
-    -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
-      animation-duration: 0.001ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.001ms !important;
-    }
-  }
-
-  /* scanlines, static and faint — texture, not a flashing effect */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 50;
-    background: repeating-linear-gradient(
-      to bottom,
-      rgba(0, 0, 0, 0.14) 0px,
-      rgba(0, 0, 0, 0.14) 1px,
-      transparent 1px,
-      transparent 3px
-    );
-    mix-blend-mode: multiply;
-    opacity: 0.5;
-  }
-
-  body::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 51;
-    box-shadow: inset 0 0 180px rgba(0, 0, 0, 0.75);
-  }
-
-  .wrap {
-    max-width: 880px;
-    margin: 0 auto;
-    padding: 0 24px 120px;
-  }
-
-  a { color: var(--amber); }
-
-  ::selection { background: var(--amber-dim); color: var(--bg-sunken); }
-
-  /* ---------- terminal window chrome, reused everywhere ---------- */
-  .term {
-    background: var(--bg-raised);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 18px 40px -20px rgba(0, 0, 0, 0.6);
-    overflow: hidden;
-  }
-
-  .term-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 9px 14px;
-    background: var(--bg-sunken);
-    border-bottom: 1px solid var(--line);
-    font-size: 12px;
-    color: var(--paper-dim);
-    letter-spacing: 0.03em;
-  }
-
-  .term-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--line);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-  }
-
-  .term-title { margin-left: 6px; }
-
-  .term-body { padding: 20px 22px; }
-
-  /* ---------- hero ---------- */
-  .hero { padding: 64px 0 56px; }
-
-  .boot-log {
-    font-size: 13px;
-    line-height: 1.8;
-    min-height: 168px;
-    white-space: pre-wrap;
-    color: var(--green);
-  }
-  .boot-log .path { color: var(--paper-dim); }
-  .boot-log .ok { color: var(--amber); }
-  .cursor {
-    display: inline-block;
-    width: 8px;
-    height: 15px;
-    background: var(--amber);
-    box-shadow: 0 0 8px var(--amber-glow);
-    vertical-align: -2px;
-    animation: blink 1s step-end infinite;
-  }
-  @keyframes blink { 50% { opacity: 0; } }
-
-  .wordmark {
-    margin: 36px 0 10px;
-    font-family: var(--mono-display);
-    font-weight: 800;
-    font-size: clamp(48px, 10vw, 92px);
-    letter-spacing: -0.02em;
-    color: var(--amber);
-    text-shadow: 0 0 28px var(--amber-glow), 0 0 2px var(--amber-glow);
-    text-wrap: balance;
-    opacity: 0;
-  }
-
-  .tagline {
-    max-width: 62ch;
-    font-size: 17px;
-    color: var(--paper);
-    opacity: 0;
-  }
-  .tagline b { color: var(--amber); font-weight: 600; }
-
-  .reveal-in {
-    animation: reveal-in 0.7s ease forwards;
-  }
-  @keyframes reveal-in {
-    from { opacity: 0; transform: translateY(10px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  .badges { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; opacity: 0; }
-  .badge {
-    font-family: var(--mono-body);
-    font-size: 12.5px;
-    color: var(--paper-dim);
-    border: 1px solid var(--line);
-    background: var(--bg-sunken);
-    border-radius: 3px;
-    padding: 6px 10px;
-  }
-  .badge b { color: var(--paper); font-weight: 600; }
-
-  /* ---------- section scaffolding ---------- */
-  section { margin-top: 56px; }
-
-  .eyebrow {
-    font-family: var(--mono-body);
-    font-size: 12px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--amber-dim);
-    margin-bottom: 10px;
-  }
-
-  h2 {
-    font-family: var(--mono-display);
-    font-weight: 700;
-    font-size: 26px;
-    color: var(--paper);
-    margin: 0 0 18px;
-    text-wrap: balance;
-  }
-
-  p { color: var(--paper); max-width: 68ch; }
-  p.dim { color: var(--paper-dim); }
-
-  /* ---------- honest comparison table ---------- */
-  .compare {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 14px;
-  }
-  .compare th {
-    text-align: left;
-    font-family: var(--mono-display);
-    font-weight: 700;
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--line);
-    color: var(--amber);
-  }
-  .compare td {
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--line);
-    vertical-align: top;
-    color: var(--paper);
-  }
-  .compare tr:last-child td { border-bottom: none; }
-  .compare td.dim-col { color: var(--paper-dim); }
-  .compare td:first-child {
-    color: var(--paper-dim);
-    font-size: 12px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-
-  .quote {
-    font-family: var(--serif-accent);
-    font-style: italic;
-    color: var(--paper-dim);
-    border-left: 2px solid var(--amber-dim);
-    padding: 2px 0 2px 16px;
-    margin: 18px 0;
-    font-size: 15px;
-    max-width: 58ch;
-  }
-
-  /* ---------- twin panes (about) ---------- */
-  .panes {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 18px;
-  }
-  @media (max-width: 680px) {
-    .panes { grid-template-columns: 1fr; }
-  }
-  .panes ul { margin: 0; padding-left: 0; list-style: none; }
-  .panes li {
-    font-size: 14px;
-    padding: 7px 0;
-    border-bottom: 1px dashed var(--line);
-    color: var(--paper);
-  }
-  .panes li:last-child { border-bottom: none; }
-  .panes .mark-own { color: var(--green); margin-right: 8px; }
-  .panes .mark-other { color: var(--paper-dim); margin-right: 8px; }
-
-  /* ---------- memory map ---------- */
-  .memmap {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 13px;
-  }
-  .mem-row {
-    display: grid;
-    grid-template-columns: 110px 1fr 150px;
-    align-items: center;
-    gap: 12px;
-  }
-  @media (max-width: 560px) {
-    .mem-row { grid-template-columns: 90px 1fr; }
-    .mem-size { display: none; }
-  }
-  .mem-label { color: var(--paper-dim); text-align: right; }
-  .mem-bar {
-    height: 26px;
-    border-radius: 3px;
-    position: relative;
-    overflow: hidden;
-    border: 1px solid var(--line);
-  }
-  .mem-fill-own { background: linear-gradient(180deg, #3f6a47, var(--green-dim)); }
-  .mem-fill-hazard {
-    background: repeating-linear-gradient(
-      -45deg,
-      var(--red-dim),
-      var(--red-dim) 8px,
-      #2a1816 8px,
-      #2a1816 16px
-    );
-  }
-  .mem-bar span {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    padding: 0 10px;
-    font-size: 11.5px;
-    letter-spacing: 0.02em;
-    color: var(--paper);
-  }
-  .mem-fill-hazard span { color: #f0c4c1; }
-  .mem-size { text-align: right; color: var(--paper-dim); font-variant-numeric: tabular-nums; }
-
-  .legend { display: flex; gap: 20px; margin-top: 14px; font-size: 12.5px; color: var(--paper-dim); flex-wrap: wrap; }
-  .legend span { display: inline-flex; align-items: center; gap: 7px; }
-  .swatch { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
-
-  /* ---------- notice / warning block ---------- */
-  .notice {
-    border: 1px solid var(--red-dim);
-    background: linear-gradient(180deg, rgba(209, 85, 78, 0.07), transparent 40%), var(--bg-raised);
-    border-radius: 6px;
-    padding: 20px 22px;
-  }
-  .notice-head {
-    font-family: var(--mono-display);
-    font-weight: 700;
-    color: var(--red);
-    font-size: 13px;
-    letter-spacing: 0.04em;
-    margin-bottom: 12px;
-  }
-  .notice ol { margin: 0; padding-left: 20px; }
-  .notice li { font-size: 14.5px; margin-bottom: 10px; color: var(--paper); }
-  .notice li:last-child { margin-bottom: 0; }
-  .notice b { color: var(--amber); }
-
-  /* ---------- roadmap ---------- */
-  .milestone {
-    display: grid;
-    grid-template-columns: 34px 1fr auto;
-    gap: 14px;
-    align-items: start;
-    padding: 16px 0;
-    border-bottom: 1px solid var(--line);
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  .milestone:last-child { border-bottom: none; }
-  .milestone.in-view { animation: reveal-in 0.6s ease forwards; }
-
-  .m-index {
-    font-family: var(--mono-display);
-    font-weight: 700;
-    color: var(--amber-dim);
-    font-size: 15px;
-    padding-top: 2px;
-  }
-  .m-body h3 {
-    font-family: var(--mono-display);
-    font-size: 15.5px;
-    margin: 0 0 6px;
-    color: var(--paper);
-  }
-  .m-body p { margin: 0; font-size: 13.5px; color: var(--paper-dim); max-width: 60ch; }
-
-  .chip {
-    font-size: 11px;
-    letter-spacing: 0.05em;
-    padding: 4px 9px;
-    border-radius: 3px;
-    height: fit-content;
-    white-space: nowrap;
-    font-family: var(--mono-body);
-    font-weight: 600;
-  }
-  .chip-active { color: var(--bg-sunken); background: var(--amber); }
-  .chip-pending { color: var(--paper-dim); border: 1px solid var(--line); }
-  .chip-done { color: var(--bg-sunken); background: var(--green); }
-
-  /* ---------- footer ---------- */
-  footer {
-    margin-top: 72px;
-    padding-top: 28px;
-    border-top: 1px solid var(--line);
-    font-size: 13px;
-    color: var(--paper-dim);
-  }
-  footer .term-body { font-size: 13px; }
-  footer .row { display: flex; gap: 10px; }
-  footer .path { color: var(--amber-dim); }
-  footer .val { color: var(--paper); }
-  .fine { margin-top: 18px; font-size: 12px; color: var(--paper-dim); }
-</style>
-
-<div class="wrap">
-  <div class="hero">
-    <div class="term">
-      <div class="term-bar">
-        <span class="term-dot"></span><span class="term-dot"></span><span class="term-dot"></span>
-        <span class="term-title">ttyACM0 — bok-os bring-up session</span>
+<header class="hero">
+  <div class="wrap">
+    <nav aria-label="Main">
+      <a class="pixel" href="#top" id="top">Bok OS</a>
+      <a href="#hen">The hen</a>
+      <a href="#apps">Apps</a>
+      <a href="#install">Install</a>
+      <a class="wide" href="https://github.com/pfregonese/bok-os">GitHub</a>
+    </nav>
+    <div class="stage">
+      <div>
+        <h1>BOK OS</h1>
+        <p class="pixel tagline">It will make you bok.</p>
+        <p>An operating system for the Flipper Zero, written from scratch and looked after by a hen. The one on this page is the real thing, running in your browser.</p>
+        <div class="actions">
+          <a class="button" id="try" href="#flipper">Try it</a>
+          <a class="button plain" href="https://github.com/pfregonese/bok-os">View on GitHub</a>
+        </div>
       </div>
-      <div class="term-body">
-        <pre class="boot-log" id="bootLog"></pre>
+      <div>
+        <div class="flipper box" id="flipper" tabindex="0" role="application" aria-label="Playable Flipper running Bok OS" aria-describedby="how">
+          <div class="glass"><canvas id="screen" width="128" height="64" role="img" aria-label="The Flipper's screen. It shows a hen in a yard, with the time and battery level above her."></canvas></div>
+          <div class="pad">
+            <button type="button" tabindex="-1" data-button="up" aria-label="Up"><svg viewBox="0 0 5 5" aria-hidden="true"><path d="M2 1h1v1h1v1h1v1H0V3h1V2h1z"/></svg></button>
+            <button type="button" tabindex="-1" data-button="left" aria-label="Left"><svg viewBox="0 0 5 5" aria-hidden="true"><path d="M1 2v1h1v1h1v1h1V0H3v1H2v1z"/></svg></button>
+            <button type="button" tabindex="-1" data-button="ok">OK</button>
+            <button type="button" tabindex="-1" data-button="right" aria-label="Right"><svg viewBox="0 0 5 5" aria-hidden="true"><path d="M4 2v1H3v1H2v1H1V0h1v1h1v1z"/></svg></button>
+            <button type="button" tabindex="-1" data-button="down" aria-label="Down"><svg viewBox="0 0 5 5" aria-hidden="true"><path d="M2 4h1V3h1V2h1V1H0v1h1v1h1z"/></svg></button>
+            <button type="button" tabindex="-1" data-button="back" aria-label="Back"><svg viewBox="0 0 7 7" aria-hidden="true"><path d="M2 0h1v1h2v1h1v1h1v2H6v1H5v1H1V6h4V5h1V3H5V2H3v1H2V2H1V1h1z"/></svg></button>
+          </div>
+        </div>
+        <div class="under">
+          <div id="how">
+            <p class="keys">Click the Flipper, then use the <b>arrow keys</b>, <b>Enter</b> for OK and <b>Esc</b> for Back.</p>
+            <p class="touch">Tap the buttons. OK opens the menu, and Down drops some corn.</p>
+          </div>
+          <button class="button plain" type="button" id="sound" aria-pressed="false" hidden>Sound is off</button>
+        </div>
+        <p id="status" role="status"></p>
       </div>
-    </div>
-
-    <h1 class="wordmark" id="wordmark">BOK OS</h1>
-    <p class="tagline" id="tagline">
-      A bare-metal operating system for the <b>Flipper Zero</b>, written from scratch
-      against the STM32WB55 reference manual. No FreeRTOS underneath. No borrowed app
-      logic. Own vector table, own scheduler, own drivers — built one peripheral at a time.
-    </p>
-
-    <div class="badges" id="badges">
-      <span class="badge"><b>target</b> STM32WB55RG · Cortex-M4</span>
-      <span class="badge"><b>repo</b> <a href="https://github.com/pfregonese/bok-os" style="color:inherit">github.com/pfregonese/bok-os</a></span>
-      <span class="badge"><b>milestone</b> 6 · real GUI: menu, icons, six live app screens</span>
     </div>
   </div>
+  <div class="ground"></div>
+</header>
 
-  <section>
-    <div class="eyebrow">what this is, specifically</div>
-    <h2>Not a reskinned fork.</h2>
-    <p class="dim">
-      The fast path to a custom Flipper build is forking the official open-source firmware.
-      Bok OS deliberately didn't take it — the point of the project is writing the OS, not
-      rebranding one.
-    </p>
-
-    <div class="panes" style="margin-top: 22px;">
-      <div class="term">
-        <div class="term-bar"><span class="term-dot"></span><span class="term-title">bok-os % cat ABOUT</span></div>
-        <div class="term-body">
-          <ul>
-            <li><span class="mark-own">&gt;</span>own vector table &amp; reset handler</li>
-            <li><span class="mark-own">&gt;</span>own linker script &amp; memory boundaries</li>
-            <li><span class="mark-own">&gt;</span>own scheduler (cooperative → preemptive)</li>
-            <li><span class="mark-own">&gt;</span>drivers written register-by-register</li>
-            <li><span class="mark-own">&gt;</span>CMSIS used for register <i>defs</i> only</li>
-          </ul>
-        </div>
-      </div>
-      <div class="term">
-        <div class="term-bar"><span class="term-dot"></span><span class="term-title">typical-fork % cat ABOUT</span></div>
-        <div class="term-body">
-          <ul>
-            <li><span class="mark-other">&gt;</span>flipperzero-firmware, forked</li>
-            <li><span class="mark-other">&gt;</span>FreeRTOS + ST HAL underneath</li>
-            <li><span class="mark-other">&gt;</span>existing drivers reused as-is</li>
-            <li><span class="mark-other">&gt;</span>rebranded boot splash &amp; theme</li>
-            <li><span class="mark-other">&gt;</span>fast path to a flashable build</li>
-          </ul>
-        </div>
-      </div>
+<main>
+<section id="hen">
+  <div class="wrap">
+    <h2>Meet the hen</h2>
+    <p class="lead">She hatches when the Flipper starts, lives on the home screen, and has opinions.</p>
+    <div class="hens">
+      <figure class="big">
+        <canvas class="scene box" id="hen-day" width="128" height="64" role="img" aria-label="The hen in her yard during the day"></canvas>
+        <figcaption><h3>She likes corn</h3><p>Press Down and a kernel drops. She trots over, pecks it up, and lets you know how it was.</p>
+        <button class="button" type="button" id="feed">Feed her</button></figcaption>
+      </figure>
+      <figure>
+        <canvas class="scene box" id="hen-night" width="128" height="64" role="img" aria-label="The hen at night, under a moon and stars"></canvas>
+        <figcaption><h3>Early to bed</h3><p>From 8 in the evening the stars come out and she nods off sooner.</p>
+        <button class="button" type="button" id="wake">Wake her</button></figcaption>
+      </figure>
+      <figure>
+        <canvas class="scene box" id="hen-low" width="128" height="64" role="img" aria-label="The hen when the battery is at 9 percent"></canvas>
+        <figcaption><h3>Runs on volts</h3><p>At 15% battery she gets hungry. She notices the charger, too.</p>
+        <button class="button" type="button" id="plug">Plug her in</button></figcaption>
+      </figure>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section>
-    <div class="eyebrow">hardware.map</div>
-    <h2>STM32WB55RG — what Bok OS actually claims</h2>
-    <p class="dim">
-      The radio core (Cortex-M0+) runs ST's closed-source BLE stack and keeps part of flash
-      and all of SRAM2 for itself. Bok OS stays out of that territory entirely in v1.
-    </p>
+<section class="apps" id="apps">
+  <div class="wrap">
+    <h2>What it does</h2>
+    <p class="lead">The screens, buttons, startup animation and power-off work on a real Flipper today. The apps are still being checked on the device one at a time, and each keeps its tag until it passes.</p>
+    <ul class="grid">
+      <li><img class="box" src="screens/subghz.png" width="128" height="64" loading="lazy" alt="Signal screen showing two bursts at 433.92 MHz"><h3>Sub-GHz</h3><p>A live signal meter and a sweep across five bands. It only listens. It never transmits.</p><span class="tag">Still testing</span></li>
+      <li><img class="box" src="screens/infrared.png" width="128" height="64" loading="lazy" alt="A learned remote button, drawn as its actual waveform"><h3>Infrared</h3><p>Learn a button from a remote, see its waveform, save it and send it back.</p><span class="tag">Still testing</span></li>
+      <li><img class="box" src="screens/nfc.png" width="128" height="64" loading="lazy" alt="NFC screen asking you to hold a card to the back"><h3>NFC</h3><p>Notices a card held to the back. Reading card IDs comes next.</p><span class="tag">Still testing</span></li>
+      <li><img class="box" src="screens/files.png" width="128" height="64" loading="lazy" alt="File browser listing folders and files on the SD card"><h3>Files</h3><p>Browse the SD card and open files as text or hex.</p><span class="tag">Still testing</span></li>
+      <li><img class="box" src="screens/clock.png" width="128" height="64" loading="lazy" alt="Large digital clock with the date below"><h3>Clock</h3><p>The time in big digits, with a stopwatch one press to the right.</p><span class="tag">Still testing</span></li>
+      <li><img class="box" src="screens/games.png" width="128" height="64" loading="lazy" alt="The hen jumping in Bok Run"><h3>Games</h3><p>Bok Run, where she jumps fences, and Snake. Both remember your best score.</p><span class="tag">Still testing</span></li>
+    </ul>
+  </div>
+</section>
 
-    <div class="term" style="margin-top: 18px;">
-      <div class="term-bar"><span class="term-dot"></span><span class="term-title">hardware.map — 1 MB flash · 256 KB SRAM</span></div>
-      <div class="term-body">
-        <div class="memmap">
-          <div class="mem-row">
-            <div class="mem-label">flash</div>
-            <div class="mem-bar" style="display: grid; grid-template-columns: 1fr 1fr;">
-              <div class="mem-fill-own"><span>CPU1 · Bok OS</span></div>
-              <div class="mem-fill-hazard"><span>reserved — wireless stack, boundary confirmed on real hardware (SFSA=0xD7)</span></div>
-            </div>
-            <div class="mem-size">512K / 512K</div>
-          </div>
-          <div class="mem-row">
-            <div class="mem-label">sram1</div>
-            <div class="mem-bar" style="grid-template-columns: 1fr;">
-              <div class="mem-fill-own" style="width:100%"><span>CPU1 · Bok OS</span></div>
-            </div>
-            <div class="mem-size">192K</div>
-          </div>
-          <div class="mem-row">
-            <div class="mem-label">sram2a/b</div>
-            <div class="mem-bar" style="grid-template-columns: 1fr;">
-              <div class="mem-fill-hazard" style="width:100%"><span>CPU2-secured + IPCC mailbox — never mapped</span></div>
-            </div>
-            <div class="mem-size">64K</div>
-          </div>
-        </div>
-        <div class="legend">
-          <span><i class="swatch" style="background:linear-gradient(180deg,#3f6a47,var(--green-dim))"></i>claimed by Bok OS</span>
-          <span><i class="swatch" style="background:repeating-linear-gradient(-45deg,var(--red-dim),var(--red-dim) 3px,#2a1816 3px,#2a1816 6px)"></i>off-limits / unconfirmed</span>
-        </div>
-      </div>
+<section class="scratch" id="scratch">
+  <div class="wrap">
+    <h2>Written from scratch</h2>
+    <p class="lead">Most custom Flipper firmware starts as a copy of the official one. Bok OS starts at the first instruction the chip runs.</p>
+    <div class="parts">
+      <div><h3>Startup</h3><p>Its own boot code sets up the chip. If it crashes three times in a row, it stops and waits for new firmware over USB.</p></div>
+      <div><h3>Multitasking</h3><p>Its own scheduler switches between tasks, so buttons and sound stay quick while the screen is busy drawing.</p></div>
+      <div><h3>Drivers</h3><p>The screen, radio, infrared, NFC, battery and speaker are all driven directly, without FreeRTOS or ST's driver library.</p></div>
+      <div><h3>Graphics</h3><p>The hen, the icons, the animations and the lettering were drawn for this project. These headings use the same lettering.</p></div>
     </div>
-    <p class="quote">"A part of the Flash memory and of the SRAM2a and SRAM2b memories are made secure, exclusively accessible by the CPU2." — RM0434, STM32WB55 reference manual</p>
-  </section>
+    <p class="lead" style="margin-top:40px">Two parts come from elsewhere: FatFs, which reads the SD card, and the chip makers' lists of register names.</p>
+    <div class="memory">
+      <h3>Where it lives</h3>
+      <dl>
+        <dt>Storage, 1 MB</dt>
+        <dd><div class="bar" role="img" aria-label="Bok OS uses 71 kilobytes of its 512 kilobyte share. 348 kilobytes are spare, and 164 belong to the radio chip."><i class="used" style="flex:71"></i><i class="kept" style="flex:441"></i><i style="flex:348;border:4px solid var(--bark)"></i><i class="radio" style="flex:164"></i></div></dd>
+        <dt>Memory, 256 KB</dt>
+        <dd><div class="bar" role="img" aria-label="Bok OS has 192 kilobytes. The other 64 belong to the radio chip."><i class="kept" style="flex:192"></i><i class="radio" style="flex:64"></i></div></dd>
+      </dl>
+      <ul class="key"><li><i class="used"></i>Bok OS today, 71 KB</li><li><i class="kept"></i>Room set aside for it</li><li><i style="border:4px solid var(--bark)"></i>Spare</li><li><i class="radio"></i>Bluetooth chip, never touched</li></ul>
+    </div>
+  </div>
+</section>
 
-  <section>
-    <div class="eyebrow">boot/notice</div>
-    <h2>Read before touching the linker script</h2>
-    <div class="notice">
-      <div class="notice-head">[!] HARD CONSTRAINTS — NOT SUGGESTIONS</div>
-      <ol>
-        <li><b>BLE is out of scope for v1.</b> The radio core's stack is closed-source; talking to it means implementing ST's IPCC mailbox protocol correctly or corrupting shared state.</li>
-        <li><b>Never map SRAM2a/SRAM2b.</b> Part of it is hardware-secured for CPU2 only; the rest is the IPCC shared-memory mailbox.</li>
-        <li><b>Leave flash headroom.</b> The wireless stack's real footprint depends on the installed FUS version — confirmed only once a device's flash is actually dumped.</li>
-        <li><b>Back up stock firmware before flashing anything.</b> Full SWD dump via OpenOCD, every time, before this touches real hardware.</li>
+<section id="compare">
+  <div class="wrap">
+    <h2>Bok OS or Momentum?</h2>
+    <p class="lead">Momentum is an excellent community firmware. They're made for different people.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Comparison table">
+      <table>
+        <thead><tr><td></td><th scope="col">Momentum</th><th scope="col">Bok OS</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Built on</th><td data-who="Momentum">The official Flipper firmware</td><td data-who="Bok OS">Its own code, written from scratch</td></tr>
+          <tr><th scope="row">Apps</th><td data-who="Momentum">A large catalog, plus themes and menu styles</td><td data-who="Bok OS">Six, and a hen</td></tr>
+          <tr><th scope="row">Tested by</th><td data-who="Momentum">A big community, over years</td><td data-who="Bok OS">One person with one Flipper</td></tr>
+          <tr><th scope="row">Pick it if</th><td data-who="Momentum">You want a Flipper that does everything, every day</td><td data-who="Bok OS">You want to see how an operating system works, or just like hens</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="install" id="install">
+  <div class="wrap">
+    <h2>Put it on your Flipper</h2>
+    <p class="lead">You build it yourself on a Mac or Linux computer and send it over USB.</p>
+    <div class="cols">
+      <ol class="steps">
+        <li><h3>Get the tools</h3><p>On a Mac with Homebrew:</p>
+          <div class="code"><pre id="c1" tabindex="0">brew install arm-none-eabi-gcc dfu-util</pre><button type="button" data-copy="c1" hidden>Copy</button></div></li>
+        <li><h3>Get Bok OS and build it</h3>
+          <div class="code"><pre id="c2" tabindex="0">git clone --recursive https://github.com/pfregonese/bok-os
+cd bok-os
+make</pre><button type="button" data-copy="c2" hidden>Copy</button></div></li>
+        <li><h3>Put the Flipper in flashing mode</h3><p>Connect it by USB. Hold Left, Back and OK together for a couple of seconds. Let go of Back and Left, but keep holding OK for a moment longer. The screen stays blank.</p></li>
+        <li><h3>Back up what's on it</h3><p>This saves a full copy to <code>backups/stock_firmware.bin</code>. Keep that file private and somewhere safe.</p>
+          <div class="code"><pre id="c3" tabindex="0">make backup</pre><button type="button" data-copy="c3" hidden>Copy</button></div></li>
+        <li><h3>Install Bok OS</h3><p>Afterwards, unplug it, hold Back by itself for 30 seconds, and plug it back in. An egg should appear.</p>
+          <div class="code"><pre id="c4" tabindex="0">make flash</pre><button type="button" data-copy="c4" hidden>Copy</button></div></li>
       </ol>
+      <aside class="warning box">
+        <h3>Before you start</h3>
+        <ul>
+          <li><b>It replaces your Flipper's firmware.</b> The stock apps won't be there until you put the original back.</li>
+          <li><b>Back up first, every time.</b> To return to stock, put the Flipper in flashing mode and use Repair in the official qFlipper app.</li>
+          <li><b>It's an early hobby project.</b> It has run on one Flipper. It comes with no warranty.</li>
+          <li><b>No Bluetooth.</b> The radio chip's own software is left alone.</li>
+        </ul>
+      </aside>
     </div>
-  </section>
+  </div>
+</section>
+</main>
 
-  <section>
-    <div class="eyebrow">roadmap.log</div>
-    <h2>Six milestones, in hardware-dependency order</h2>
-    <div class="term">
-      <div class="term-bar"><span class="term-dot"></span><span class="term-title">docs/ROADMAP.md</span></div>
-      <div class="term-body" style="padding-top: 4px; padding-bottom: 4px;">
-        <div id="milestones"></div>
-      </div>
+<footer>
+  <div class="wrap">
+    <div class="text">
+      <p class="pixel">She's asleep. Off you go.</p>
+      <p><a href="https://github.com/pfregonese/bok-os">Bok OS on GitHub</a>, under the MIT license.</p>
+      <p>A hobby project, not affiliated with Flipper Devices. The signals in the playable version are made up.</p>
     </div>
-  </section>
-
-  <section>
-    <div class="eyebrow">honest-diff</div>
-    <h2>Bok OS vs. Momentum — not a feature race</h2>
-    <p class="dim">
-      Momentum is a mature, actively-maintained community firmware with years of
-      contributor hours behind it — asset packs, multiple menu themes, a control-center
-      overlay, a large app ecosystem. Bok OS does not out-feature that, and isn't trying
-      to; see <code>docs/ROADMAP.md</code>'s own non-goals. What follows is a genuine
-      comparison, not a scoreboard where Bok OS wins every row — pick whichever one
-      actually matches what you want from a Flipper.
-    </p>
-    <div class="term">
-      <div class="term-bar"><span class="term-dot"></span><span class="term-title">bok-os % diff --side-by-side</span></div>
-      <div class="term-body" style="padding: 0;">
-        <table class="compare">
-          <tr><th></th><th>Momentum</th><th>Bok OS</th></tr>
-          <tr><td>Origin</td><td class="dim-col">Fork of the official firmware — FreeRTOS, Furi HAL, the full stock app stack underneath</td><td>Every line from scratch — own boot code, own scheduler, own drivers, no RTOS, no vendored app logic</td></tr>
-          <tr><td>Maturity</td><td class="dim-col">Years of contributors, thousands of real users, extensively battle-tested</td><td>Built across a couple of days, confirmed milestone by milestone on one real device as it went</td></tr>
-          <tr><td>Features</td><td class="dim-col">Asset packs, 9 menu layout styles, a quick-toggle control center, a large third-party app catalog</td><td>Six apps, each backed by a driver that talks to real silicon directly — depth over breadth, for now</td></tr>
-          <tr><td>Abstraction</td><td class="dim-col">Button press → Furi HAL → RTOS scheduler → app layer</td><td>Button press → GPIO register read, full stop</td></tr>
-          <tr><td>Hardware facts</td><td class="dim-col">Inherited from the official firmware's own driver implementations</td><td>Every register, protocol byte, and SPI mode traced to its actual datasheet or the official firmware's pin maps — documented in <code>docs/HARDWARE.md</code>, including the mistakes caught along the way</td></tr>
-          <tr><td>Verification</td><td class="dim-col">Continuous real-world use across a large install base</td><td>Each milestone confirmed on one real device before the next is built on top — no step skipped, nothing claimed working that wasn't actually flashed and checked</td></tr>
-        </table>
-      </div>
-    </div>
-    <p class="dim" style="margin-top: 16px;">
-      If what you want is a feature-complete daily driver with a decade of polish behind
-      it, that's Momentum, honestly. If what you want is to watch — or build — an OS
-      come together one real register write at a time, with nothing borrowed and nothing
-      hidden, that's what this is for.
-    </p>
-  </section>
-
-  <footer>
-    <div class="term">
-      <div class="term-bar"><span class="term-dot"></span><span class="term-title">bok-os % git log -1 && git remote -v</span></div>
-      <div class="term-body">
-        <div class="row"><span class="path">status</span><span class="val">see docs/ROADMAP.md and the repo's own commit history — this page doesn't snapshot either, so it can't go stale</span></div>
-        <div class="row"><span class="path">remote</span><span class="val"><a href="https://github.com/pfregonese/bok-os">github.com/pfregonese/bok-os</a></span></div>
-        <div class="row"><span class="path">license</span><span class="val">MIT</span></div>
-      </div>
-    </div>
-    <p class="fine">Bok OS is a hobby/learning project. It is not affiliated with Flipper Devices and does not reuse flipperzero-firmware source beyond reading it as a pin-mapping reference.</p>
-  </footer>
-</div>
-
-<script>
-  (function () {
-    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    var bootLines = [
-      { t: '$ openocd -f tools/openocd/flipper.cfg -c "reset halt"', cls: "" },
-      { t: "> Info : STM32WB55RG : CPU1 (Cortex-M4) halted", cls: "ok" },
-      { t: "$ arm-none-eabi-size build/bokos.elf", cls: "" },
-      { t: "> text: 428   data: 0   bss: 24   dec: 452", cls: "ok" },
-      { t: "$ cat docs/ROADMAP.md | grep '^## '", cls: "" },
-      { t: "> Milestone 0 — Safety net", cls: "path" },
-      { t: "> Milestone 1 — It's alive", cls: "path" },
-      { t: "> Milestone 2 — Can see, can talk", cls: "path" },
-    ];
-
-    var logEl = document.getElementById("bootLog");
-    var wordmark = document.getElementById("wordmark");
-    var tagline = document.getElementById("tagline");
-    var badges = document.getElementById("badges");
-
-    function finishReveal() {
-      wordmark.classList.add("reveal-in");
-      tagline.classList.add("reveal-in");
-      tagline.style.animationDelay = "0.12s";
-      badges.classList.add("reveal-in");
-      badges.style.animationDelay = "0.24s";
-    }
-
-    if (reduced) {
-      logEl.textContent = bootLines.map(function (l) { return l.t; }).join("\n");
-      wordmark.style.opacity = 1;
-      tagline.style.opacity = 1;
-      badges.style.opacity = 1;
-    } else {
-      var li = 0, ci = 0;
-      var cursor = document.createElement("span");
-      cursor.className = "cursor";
-
-      function typeNext() {
-        if (li >= bootLines.length) {
-          logEl.appendChild(cursor);
-          finishReveal();
-          return;
-        }
-        var line = bootLines[li];
-        if (ci === 0) {
-          var span = document.createElement("span");
-          span.className = line.cls;
-          span.dataset.full = line.t;
-          logEl.appendChild(span);
-          if (li > 0) logEl.insertBefore(document.createTextNode("\n"), span);
-        }
-        var current = logEl.querySelector("span[data-full]:last-of-type");
-        ci += 2;
-        current.textContent = line.t.slice(0, ci);
-        if (ci >= line.t.length) {
-          current.removeAttribute("data-full");
-          li += 1;
-          ci = 0;
-          setTimeout(typeNext, 90);
-        } else {
-          setTimeout(typeNext, 10);
-        }
-      }
-      typeNext();
-    }
-
-    var milestones = [
-      { status: "done", title: "Milestone 0 — Safety net", body: "No probe needed in the end — USB DFU (hold OK at reset) reaches the STM32's ROM bootloader directly. Full non-secure flash dump (880,640 bytes, up to the hardware SFSA boundary) verified: valid vector table, readable firmware strings, correct size." },
-      { status: "done", title: "Milestone 1 — It's alive", body: "Flashed via USB DFU and confirmed on real hardware: clock bring-up, GPIO, buttons, and SysTick all verified -- a fixed 2-second boot buzz timed at ~2 real seconds on a stopwatch, ruling out a silent clock-speed failure, not just 'didn't hang.'" },
-      { status: "done", title: "Milestone 2 — Can see, can talk", body: "UART, buttons, and the ST7567 display driver all confirmed on real hardware -- the border/corner-squares test pattern is visible on the physical screen. Still missing: a character font (deliberately deferred to its own pass)." },
-      { status: "done", title: "Milestone 3 — Kernel core", body: "Heap, cooperative yield(), and a real PendSV preemptive context switch -- hand-rolled Cortex-M4 exception-level assembly -- all confirmed on real hardware on the first flash. Two tasks genuinely run concurrently: a vibro pulse and a live screen counter that never yields, proving preemption actually works." },
-      { status: "done", title: "Milestone 4 — Storage", body: "SD-over-SPI driver and FatFs (exFAT-capable) both confirmed on a real card, including a real debugging arc: a floating MISO/USART pull-up fix, then the actual culprit (a real card formatted exFAT, not FAT32), then the libgcc link-order fix that came with enabling it." },
-      { status: "pending", title: "Milestone 5 — The actual Flipper features", body: "In progress. Three real chips now confirmed talking over SPI on real hardware, each against its own public datasheet: CC1101 Sub-GHz (reset + PARTNUM/VERSION, then tuned to 433.92MHz and read a real RSSI noise floor), IR (a real 38kHz carrier plus an edge-counting receiver self-test), and ST25R3916 NFC (IC_IDENTITY read back as 0x2A -- the exact documented default for a real chip, not a guess; a real field-on + REQA scan sequence confirmed running clean with no tag present). A real bug got caught and fixed along the way: the NFC SPI mode was initially inferred wrong from a preset name alone, corrected once the real datasheet was actually read. Full protocol work (Sub-GHz TX/RX, real IR remote codes, ISO14443-A card reads, USB console) still ahead." },
-      { status: "pending", title: "Milestone 6 — A real GUI", body: "Bok OS stopped being just a kernel that runs boot-time tests: a real menu widget (icons, scrolling, a title bar), a screen stack for navigating into and back out of apps, and six real screens -- Sub-GHz, Infrared, NFC, Files, Settings, and About. Every earlier self-test became a live, repeatable app instead of a one-shot boot snapshot: Sub-GHz shows RSSI updating continuously with a signal bar, Infrared shows a live edges/sec rate with an on-demand carrier blast, NFC lets you scan for a tag as many times as you want, Files lists the SD card's real root directory, and Settings adjusts display contrast live. The boot sequence got an animated wipe-in and a proper all-at-once system-check screen, replacing six sequential text dumps that each needed their own delay. Built, not yet confirmed on real hardware." },
-    ];
-
-    var host = document.getElementById("milestones");
-    milestones.forEach(function (m, i) {
-      var row = document.createElement("div");
-      row.className = "milestone";
-      row.innerHTML =
-        '<div class="m-index">' + String(i).padStart(2, "0") + "</div>" +
-        '<div class="m-body"><h3>' + m.title + "</h3><p>" + m.body + "</p></div>" +
-        '<div class="chip chip-' + m.status + '">' +
-        m.status.toUpperCase() + "</div>";
-      host.appendChild(row);
-    });
-
-    if (reduced) {
-      document.querySelectorAll(".milestone").forEach(function (el) {
-        el.style.opacity = 1;
-        el.style.transform = "none";
-      });
-    } else {
-      var io = new IntersectionObserver(
-        function (entries) {
-          entries.forEach(function (entry) {
-            if (entry.isIntersecting) {
-              entry.target.classList.add("in-view");
-              io.unobserve(entry.target);
-            }
-          });
-        },
-        { threshold: 0.2 }
-      );
-      document.querySelectorAll(".milestone").forEach(function (el) { io.observe(el); });
-    }
-  })();
-</script>
+    <img src="screens/hen-asleep.png" width="32" height="22" alt="" loading="lazy">
+  </div>
+  <div class="ground"></div>
+</footer>
+</body>
+</html>
