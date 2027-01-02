@@ -103,9 +103,10 @@ clean:
 # and why reading flash back is safe here (RDP level 0, confirmed from the official
 # firmware's own option-bytes config). ALWAYS run `make backup` before the first `make
 # flash` on a given device.
+# 880640 bytes, not the full 1 MB: reading past 0x080D7000 (the Bluetooth core's area) fails.
 backup:
 	mkdir -p backups
-	dfu-util -a 0 -s 0x08000000:1048576 -U backups/stock_firmware.bin
+	dfu-util -a 0 -s 0x08000000:880640 -U backups/stock_firmware.bin
 
 flash: $(BUILD_DIR)/$(TARGET).bin
 	dfu-util -a 0 -s 0x08000000:leave -D $(BUILD_DIR)/$(TARGET).bin

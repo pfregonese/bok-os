@@ -9,7 +9,7 @@
 
   /* ---- sound: off until asked for ---- */
   let audio = null;
-  function playTune(memory, ptr, volume) {
+  function playTune(audio, memory, ptr, volume) {
     if (!audio) return;
     const notes = new Uint16Array(memory.buffer, ptr, 64);
     let at = audio.currentTime;
@@ -47,7 +47,7 @@
       const held = this.held || {};
       const instance = new WebAssembly.Instance(this.module, {
         env: {
-          tune: (ptr, volume) => this.options.sound && playTune(this.wasm.memory, ptr, volume),
+          tune: (ptr, volume) => this.options.audio && playTune(this.options.audio(), this.wasm.memory, ptr, volume),
           buzz: (ms) => this.options.onBuzz && this.options.onBuzz(ms),
         },
       });
@@ -165,7 +165,7 @@
       [UPDATE]: "Update mode: a real Flipper waits here for new firmware. Press any button to restart.",
     };
     const m = new Machine(module, document.getElementById("screen"), {
-      sound: true,
+      audio: () => audio,
       onState: (s) => { status.textContent = messages[s] || ""; },
       onBuzz: (ms) => {
         if (calm.matches || ms < 18) return;
@@ -224,7 +224,7 @@
     return m;
   }
 
-  /* ---- the three hens ---- */
+  /* ---- the other hens ---- */
   function setUpHens(module) {
     const make = (id, options) => {
       const m = new Machine(module, document.getElementById(id), options);
@@ -235,6 +235,13 @@
     document.getElementById("feed").addEventListener("click", () => feed.tap("down"));
     const night = make("hen-night", { hour: 22, battery: [64, -96] });
     document.getElementById("wake").addEventListener("click", () => night.tap("up"));
+    let voice = null; /* this button asks for sound, so it doesn't need the switch above */
+    const talk = make("hen-talk", { hour: 14, battery: [82, -96], audio: () => voice });
+    document.getElementById("talk").addEventListener("click", () => {
+      voice ||= new AudioContext();
+      voice.resume();
+      talk.tap("up");
+    });
     const low = make("hen-low", { hour: 14, battery: [9, -96] });
     const plug = document.getElementById("plug");
     let charging = false;

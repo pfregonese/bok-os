@@ -118,8 +118,10 @@ dfu-util -l
 outside this repo (`make backup` does this, or run it directly):
 ```
 mkdir -p backups
-dfu-util -a 0 -s 0x08000000:1048576 -U backups/stock_firmware.bin
+dfu-util -a 0 -s 0x08000000:880640 -U backups/stock_firmware.bin
 ```
+That is everything up to `0x080D7000`. The Bluetooth core's area after it can't be read, and
+trying to makes the dump fail (see `HARDWARE.md`).
 Confirm you can restore it (reflash the dump, confirm the stock OS boots normally) before
 ever flashing Bok OS.
 
@@ -143,7 +145,7 @@ Backup:
 ```
 mkdir -p backups
 openocd -f tools/openocd/flipper.cfg -c "init; reset halt; \
-  dump_image backups/stock_firmware.bin 0x08000000 0x100000; shutdown"
+  dump_image backups/stock_firmware.bin 0x08000000 0xD7000; shutdown"
 ```
 
 Flash:
