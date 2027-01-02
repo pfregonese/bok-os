@@ -313,6 +313,9 @@ CC1101's, and is confirmed directly against ST's real datasheet rather than gues
   (revision) vary, so like CC1101's VERSION, the raw value is shown rather than exactly
   compared. Same role as CC1101's PARTNUM/VERSION test: confirm the chip itself is
   really on the other end of the wire before building anything harder on top.
+- **Waking a card after an encrypted frame** (found on the device 2027-01-02): with `antcl` set,
+  the chip shifts the answer by the odd-bit count left in register 0x23 by the last transmission.
+  A 36-bit frame leaves 4, and ATQA `04 00` arrives as `40 00 08`. Write 0 there before WUPA.
 - **Field-on + REQA** (`nfc_field_on_iso14443a()` / `nfc_poll_for_tag()`): the chip has
   built-in direct commands for exactly this — "NFC initial field ON" (`0xC8`, performs
   its own RF collision-avoidance sequence and switches the field on) and "Transmit REQA"

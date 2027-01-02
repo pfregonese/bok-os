@@ -325,6 +325,8 @@ Three faults that only the device could show, all fixed the same evening:
 - [ ] NFC: reads what is stored on MIFARE Classic, Ultralight and NTAG cards, saves it to the SD
       card as the official firmware's `.nfc` files, and writes links, text, a saved card or
       nothing at all. Every write is read back (`kernel/nfc_dump.c`, `kernel/app_nfc.c`).
+      **Reading and saving confirmed on a real blank MIFARE Classic 1K (2027-01-02)**: 64 of 64
+      blocks in about 0.4 s. Still to confirm: writing to a real card, and NTAG/Ultralight.
 - [ ] Sub-GHz "Remotes" view: names PT2262/EV1527, CAME, Nice FLO and rolling-code remotes.
       Fixed codes are shown; rolling codes are only named, never shown or kept. Listening only.
 - [ ] Infrared: buttons grouped by device, with rename, move and delete.
