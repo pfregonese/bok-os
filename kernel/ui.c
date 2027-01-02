@@ -203,6 +203,11 @@ static void update_backlight(void) {
     return;
   }
   /* Brighten quickly, dim gently. */
+  if (backlight < 0) { /* main() already lit the screen for the splash: no dip to black */
+    backlight = target;
+    light_backlight((uint8_t)backlight);
+    return;
+  }
   int diff = target - backlight;
   int step = diff > 0 ? diff / 3 + 1 : diff / 8 - 1;
   backlight += step;
