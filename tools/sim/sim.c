@@ -205,6 +205,8 @@ bool storage_rename(const char *from, const char *to) {
   }
   strcpy(disk[i].path, to); return true;
 }
+void battery_describe(char *out) { strcpy(out, "pretend battery\r\n"); }
+void storage_describe(char *out) { strcpy(out, "pretend card\r\n"); }
 bool storage_size(const char *p, uint32_t *size) {
   int i = has_card ? find(p) : -1; if (i < 0 || disk[i].dir) return false;
   *size = (uint32_t)disk[i].len; return true;

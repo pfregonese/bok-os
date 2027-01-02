@@ -123,6 +123,8 @@ static void cmd_help(const char *a) {
   (void)a;
   say("info                 version, battery, hen\r\n"
       "log                  recent events\r\n"
+      "card                 facts about the SD card\r\n"
+      "power                charger and battery registers\r\n"
       "ls [folder]          list files\r\n"
       "get <file>           read a file\r\n"
       "put <size> <crc> <file>\r\n"
@@ -198,6 +200,22 @@ static void cmd_ls(const char *a) {
     say(s);
   }
   say(n == 128 ? "OK first 128 only\r\n" : "OK\r\n");
+}
+
+static void cmd_card(const char *a) {
+  (void)a;
+  static char s[256];
+  storage_describe(s);
+  say(s);
+  say("OK\r\n");
+}
+
+static void cmd_power(const char *a) {
+  (void)a;
+  static char s[256];
+  battery_describe(s);
+  say(s);
+  say("OK\r\n");
 }
 
 static void cmd_get(const char *a) {
@@ -404,7 +422,8 @@ static const struct {
   void (*run)(const char *args);
   bool when_locked;
 } COMMANDS[] = {
-    {"help", cmd_help, true},    {"info", cmd_info, true},        {"log", cmd_log, false},
+    {"help", cmd_help, true},    {"info", cmd_info, true},        {"log", cmd_log, false}, {"card", cmd_card, false},
+    {"power", cmd_power, false},
     {"ls", cmd_ls, false},       {"get", cmd_get, false},         {"put", cmd_put, false},
     {"rm", cmd_rm, false},       {"mkdir", cmd_mkdir, false},     {"mv", cmd_mv, false},
     {"time", cmd_time, false},   {"screen", cmd_screen, false},   {"press", cmd_press, false},

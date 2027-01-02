@@ -3,6 +3,7 @@
 
 #define BOOT_MAGIC_UPDATE 0xB0C0DF00U
 #define BOOT_MAGIC_CRASH 0xB0C0DEADU
+#define BOOT_MAGIC_CLEAN 0xB0C0C1EAU
 #define CRASH_COUNT_MAGIC 0xB0C0C000U
 #define MAX_CRASHES 3U
 #define ROM_BOOTLOADER 0x1FFF0000UL
@@ -34,6 +35,14 @@ void SystemInit(void) {
   if (magic == BOOT_MAGIC_UPDATE) {
     crash_word = CRASH_COUNT_MAGIC;
     jump_to_rom();
+  }
+  if (magic != BOOT_MAGIC_CLEAN && magic != BOOT_MAGIC_CRASH) {
+    /* The ROM bootloader starts new firmware by jumping to it, with its own clock, USB and
+     * interrupt settings still in place. One real reset makes every start the same. The reset
+     * flags read below survive it. */
+    boot_magic = BOOT_MAGIC_CLEAN;
+    __DSB();
+    NVIC_SystemReset();
   }
   bool crashed = magic == BOOT_MAGIC_CRASH || (RCC->CSR & RCC_CSR_IWDGRSTF);
   RCC->CSR |= RCC_CSR_RMVF;

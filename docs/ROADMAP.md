@@ -310,18 +310,27 @@ Not done: NFC UID reading, Sub-GHz decoding, USB serial.
 
 ## Milestone 8 — More useful, easier to install (2027-01-01)
 Built and checked on a computer (`make test`, the simulator, a pretend bootloader in Chrome).
-**None of it has been confirmed on the device yet.**
+First evening on the device (2027-01-01): the boxes ticked below were confirmed there.
+Three faults that only the device could show, all fixed the same evening:
+- The ROM bootloader jumps to new firmware without a reset, and the new USB code didn't start
+  from that state. Every start now begins with one real reset (`kernel/sys.c`).
+- The SD card refused the first command after each screen refresh (they share a bus), which
+  looked like an empty card and failed saves. It now gets a clock byte and a ready check first
+  (`kernel/sdcard.c`).
+- The charger arrived with charging switched off, and nothing turned it back on
+  (`kernel/battery.c`). Measured afterwards: 967 mA into the battery.
+
 - [ ] NFC: reads a card's type and ID (ISO 14443-A, 4, 7 and 10 bytes).
 - [ ] Sub-GHz "Remotes" view: names PT2262/EV1527, CAME, Nice FLO and rolling-code remotes.
       Fixed codes are shown; rolling codes are only named, never shown or kept. Listening only.
 - [ ] Infrared: buttons grouped by device, with rename, move and delete.
 - [ ] The hen: seven levels, earned by feeding her. Sayings, a dance, eggs and a chick.
 - [ ] Lock screen: off, simple (Back three times), or a PIN of 4 to 8 arrows.
-- [ ] USB: a serial port with files, log, screenshots, button presses and updates
+- [x] USB: a serial port with files, log, screenshots, button presses and updates
       (`kernel/shell.c`, `tools/bok.py`).
 - [ ] A new startup animation, about five seconds, with backlight, LED, sound and vibration.
-- [ ] Web installer: back up, install, verify, and put a backup back, over WebUSB
-      (`site/install.js`). Untested on Windows and Linux, and with a real Flipper.
+- [x] Web installer: install, over WebUSB (`site/install.js`), from a Mac.
+- [ ] Web installer: putting a backup back, and Windows and Linux.
 
 The PIN keeps casual hands out. It isn't encryption: anyone can take the SD card out, or read the
 chip in DFU mode.

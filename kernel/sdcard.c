@@ -33,6 +33,8 @@ static const GpioPin SD_CS = {GPIOC, 12};
 static const GpioPin SD_CD = {GPIOC, 10};
 
 static bool sd_high_capacity = false;
+static int retries;
+static uint8_t last_refusal; /* R1 of the last refused command */
 
 typedef struct {
   uint8_t r1;
@@ -70,12 +72,22 @@ static SdResponse sd_cmd(uint8_t cmd, uint32_t arg, uint8_t crc, int extra_bytes
       (uint8_t)(arg >> 8),    (uint8_t)(arg),        (uint8_t)(crc | 0x01U),
   };
 
+  /* The display shares this bus, so the card may not have been clocked for a while. It needs
+   * at least one byte after being selected before it can take a command, and holds the line low
+   * while it's busy. Found on the device (2027-01-01): without this, the first command after
+   * each screen refresh was refused. */
   cs_select();
+  spi_byte(SD_DUMMY);
+  if (cmd != 0) {
+    uint32_t start = systick_millis();
+    while (spi_byte(SD_DUMMY) != SD_DUMMY && systick_millis() - start < 300U) {
+    }
+  }
   spi2_write(frame, SD_CMD_LEN);
 
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 9; i++) { /* a real R1 always has its top bit clear */
     resp.r1 = spi_byte(SD_DUMMY);
-    if (resp.r1 != SD_DUMMY) {
+    if (!(resp.r1 & 0x80U)) {
       break;
     }
   }
@@ -183,7 +195,7 @@ static SdStatus sd_wait_token(uint8_t expect, uint32_t timeout_ms) {
   return SD_ERR_READ_TIMEOUT;
 }
 
-SdStatus sd_read_block(uint32_t lba, uint8_t *buf) {
+static SdStatus read_once(uint32_t lba, uint8_t *buf) {
   /* The bus is shared with the display, which runs at its own fixed speed and leaves
    * the bus set to it (kernel/display.c). Asserting our own speed here rather than
    * trusting sd_init() having set it last is what makes that sharing safe once a real
@@ -195,6 +207,7 @@ SdStatus sd_read_block(uint32_t lba, uint8_t *buf) {
 
   SdResponse r = sd_cmd(17, addr, 0xFF, 0); /* READ_SINGLE_BLOCK */
   if (r.r1 != 0x00U) {
+    last_refusal = r.r1;
     sd_deselect_and_clock();
     return SD_ERR_READ_REJECTED;
   }
@@ -209,13 +222,14 @@ SdStatus sd_read_block(uint32_t lba, uint8_t *buf) {
   return status;
 }
 
-SdStatus sd_write_block(uint32_t lba, const uint8_t *buf) {
+static SdStatus write_once(uint32_t lba, const uint8_t *buf) {
   spi2_set_baud_div(SPI2_BR_DIV4); /* see sd_read_block()'s comment -- shared bus */
 
   uint32_t addr = sd_high_capacity ? lba : lba * SD_BLOCK_SIZE;
 
   SdResponse r = sd_cmd(24, addr, 0xFF, 0); /* WRITE_BLOCK */
   if (r.r1 != 0x00U) {
+    last_refusal = r.r1;
     sd_deselect_and_clock();
     return SD_ERR_WRITE_REJECTED;
   }
@@ -233,7 +247,7 @@ SdStatus sd_write_block(uint32_t lba, const uint8_t *buf) {
 
   /* Card holds MISO low while busy programming flash -- poll until it releases. */
   uint32_t start = systick_millis();
-  while (spi_byte(SD_DUMMY) == 0x00U) {
+  while (spi_byte(SD_DUMMY) != SD_DUMMY) {
     if (systick_millis() - start > 500U) {
       sd_deselect_and_clock();
       return SD_ERR_WRITE_TIMEOUT;
@@ -242,4 +256,30 @@ SdStatus sd_write_block(uint32_t lba, const uint8_t *buf) {
 
   sd_deselect_and_clock();
   return SD_OK;
+}
+
+/* Reading or writing a block again is always safe, so one bad moment on the bus isn't an error. */
+#define TRIES 4
+
+SdStatus sd_read_block(uint32_t lba, uint8_t *buf) {
+  SdStatus r = read_once(lba, buf);
+  for (int i = 1; i < TRIES && r != SD_OK; i++) {
+    retries++;
+    r = read_once(lba, buf);
+  }
+  return r;
+}
+
+SdStatus sd_write_block(uint32_t lba, const uint8_t *buf) {
+  SdStatus r = write_once(lba, buf);
+  for (int i = 1; i < TRIES && r != SD_OK; i++) {
+    retries++;
+    r = write_once(lba, buf);
+  }
+  return r;
+}
+
+int sd_retries(uint8_t *last) {
+  *last = last_refusal;
+  return retries;
 }

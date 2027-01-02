@@ -1,5 +1,6 @@
 #include "storage.h"
 #include "ff.h"
+#include "log.h"
 #include "sdcard.h"
 #include "str.h"
 #include <stddef.h>
@@ -25,6 +26,11 @@ StorageState storage_state(void) {
 /* A disk-level error usually means the card was swapped between checks: drop the mount so
  * the next call starts again from scratch. */
 static bool ok(FRESULT r) {
+  if (r != FR_OK && r != FR_NO_FILE && r != FR_NO_PATH) {
+    char s[32] = "card error ";
+    str_add_int(s, (int)r); /* FRESULT in ff.h */
+    log_line(s);
+  }
   if (r == FR_DISK_ERR || r == FR_NOT_READY || r == FR_INVALID_OBJECT) {
     mounted = false;
   }
@@ -38,7 +44,14 @@ int storage_list(const char *path, StorageEntry *out, int max) {
     return -1;
   }
   int n = 0;
-  while (n < max && ok(f_readdir(&dir, &info)) && info.fname[0]) {
+  while (n < max) {
+    if (!ok(f_readdir(&dir, &info))) {
+      f_closedir(&dir);
+      return -1; /* half a list would look like missing files */
+    }
+    if (!info.fname[0]) {
+      break;
+    }
     if (info.fattrib & (AM_HID | AM_SYS) || info.fname[0] == '.') {
       continue;
     }
@@ -75,6 +88,47 @@ bool storage_write(const char *path, const void *buf, int len) {
   UINT put = 0;
   bool good = ok(f_write(&file, buf, (UINT)len, &put)) && put == (UINT)len;
   return ok(f_close(&file)) && good;
+}
+
+/* Facts for the "card" command: reads only. */
+void storage_describe(char *out) {
+  static const char *const TYPE[] = {"?", "FAT12", "FAT16", "FAT32", "exFAT"};
+  DWORD free = 0;
+  FATFS *f = &fs;
+  out[0] = '\0';
+  if (storage_state() != StorageReady) {
+    str_add(out, "not mounted\r\n");
+    return;
+  }
+  FRESULT r = f_getfree("", &free, &f);
+  str_add(out, TYPE[fs.fs_type <= 4 ? fs.fs_type : 0]);
+  str_add(out, "\r\nsectors per cluster ");
+  str_add_int(out, (int)fs.csize);
+  str_add(out, "\r\nclusters ");
+  str_add_int(out, (int)fs.n_fatent - 2);
+  str_add(out, "\r\nfree clusters ");
+  str_add_int(out, (int)free);
+  str_add(out, "\r\nfree space result ");
+  str_add_int(out, (int)r);
+  static DIR dir;
+  static FILINFO info;
+  int n = 0;
+  r = f_opendir(&dir, "");
+  while (r == FR_OK && (r = f_readdir(&dir, &info)) == FR_OK && info.fname[0]) {
+    n++;
+  }
+  str_add(out, "\r\ntop level entries ");
+  str_add_int(out, n);
+  str_add(out, ", result ");
+  str_add_int(out, (int)r);
+  str_add(out, ", stopped at ");
+  str_add_int(out, (int)dir.dptr);
+  uint8_t last;
+  str_add(out, "\r\nretries ");
+  str_add_int(out, sd_retries(&last));
+  str_add(out, ", last refusal ");
+  str_add_hex2(out, last);
+  str_add(out, "\r\n");
 }
 
 bool storage_delete(const char *path) {

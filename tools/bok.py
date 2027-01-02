@@ -3,6 +3,8 @@
 
   bok.py info                     version, battery, hen
   bok.py log                      what it has been doing
+  bok.py card                     facts about the SD card
+  bok.py power                    charger and battery registers
   bok.py ls [FOLDER]              files on the SD card
   bok.py get FILE [LOCAL]         copy a file to this computer
   bok.py put LOCAL [FILE]         copy a file to the SD card
@@ -76,7 +78,7 @@ class Link:
         out, self.buffer = self.buffer[:n], self.buffer[n:]
         return out
 
-    def line(self, timeout=5):
+    def line(self, timeout=10):  # it can't answer during the startup animation
         while b"\n" not in self.buffer:
             self._more(timeout)
         out, self.buffer = self.buffer.split(b"\n", 1)
@@ -185,7 +187,7 @@ def flash(link, path):
         if find_ports():
             print("Installed. It's back.")
             return
-    raise Problem("it hasn't come back yet. If the screen stays blank, run this again")
+    raise Problem("it was written, but hasn't come back. Unplug it, hold Back for 30 seconds, and plug it in")
 
 
 def find_ports():
@@ -211,7 +213,7 @@ def main(args):
     what, rest = args[0], args[1:]
     needed = {"get": (1, 2), "put": (1, 2), "rm": (1, 1), "mkdir": (1, 1), "mv": (2, 2), "press": (1, 99),
               "hold": (1, 1), "ls": (0, 1), "screen": (0, 1), "flash": (0, 1),
-              "info": (0, 0), "log": (0, 0), "time": (0, 0), "restart": (0, 0)}
+              "info": (0, 0), "card": (0, 0), "power": (0, 0), "log": (0, 0), "time": (0, 0), "restart": (0, 0)}
     if what not in needed or not needed[what][0] <= len(rest) <= needed[what][1]:
         raise Problem("see: bok.py --help")
     if what == "flash":

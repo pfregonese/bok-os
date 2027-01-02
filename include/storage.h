@@ -28,6 +28,8 @@ bool storage_rename(const char *from, const char *to);
 
 /* False if there is no such file, or it is a folder. */
 bool storage_size(const char *path, uint32_t *size);
+/* Facts about the card and its file system, as lines of text. out: at least 256 bytes. */
+void storage_describe(char *out);
 
 /* One file at a time, for anything too big to hold in memory. No other storage call may be
  * made between open and close. */

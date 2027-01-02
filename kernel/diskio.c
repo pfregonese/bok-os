@@ -8,9 +8,20 @@
 
 #include "diskio.h"
 #include "sdcard.h"
+#include "log.h"
+#include "str.h"
 #include <stddef.h>
 
 static DSTATUS status = STA_NOINIT;
+
+static void complain(const char *what, SdStatus why, uint32_t sector) {
+  char s[48] = "";
+  str_add(s, what);
+  str_add_int(s, (int)why); /* SdStatus in sdcard.h */
+  str_add(s, " at sector ");
+  str_add_int(s, (int)sector);
+  log_line(s);
+}
 
 DSTATUS disk_initialize(BYTE pdrv) {
   if (pdrv != 0) {
@@ -36,7 +47,9 @@ DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count) {
     return RES_PARERR;
   }
   for (UINT i = 0; i < count; i++) {
-    if (sd_read_block((uint32_t)sector + i, buff + (size_t)i * SD_BLOCK_SIZE) != SD_OK) {
+    SdStatus r = sd_read_block((uint32_t)sector + i, buff + (size_t)i * SD_BLOCK_SIZE);
+    if (r != SD_OK) {
+      complain("read failed ", r, (uint32_t)sector + i);
       return RES_ERROR;
     }
   }
@@ -48,7 +61,9 @@ DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count) {
     return RES_PARERR;
   }
   for (UINT i = 0; i < count; i++) {
-    if (sd_write_block((uint32_t)sector + i, buff + (size_t)i * SD_BLOCK_SIZE) != SD_OK) {
+    SdStatus r = sd_write_block((uint32_t)sector + i, buff + (size_t)i * SD_BLOCK_SIZE);
+    if (r != SD_OK) {
+      complain("write failed ", r, (uint32_t)sector + i);
       return RES_ERROR;
     }
   }

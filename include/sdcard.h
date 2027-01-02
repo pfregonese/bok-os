@@ -34,3 +34,5 @@ SdStatus sd_init(void);
 
 SdStatus sd_read_block(uint32_t lba, uint8_t *buf);
 SdStatus sd_write_block(uint32_t lba, const uint8_t *buf);
+/* How often a block had to be tried again since startup, and the last refusal's R1. */
+int sd_retries(uint8_t *last);

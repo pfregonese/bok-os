@@ -285,6 +285,7 @@ void nav_frame(void) {
 
   if (frame == 0 || (int32_t)(systick_millis() - next_battery) >= 0) {
     battery_read(&battery);
+    battery_usb_power(); /* also makes sure it charges */
     next_battery = systick_millis() + 3000U;
   }
 

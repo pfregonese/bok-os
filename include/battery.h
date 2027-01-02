@@ -20,3 +20,5 @@ UsbPower battery_usb_power(void);
  * milliseconds. Returns only if the charger didn't answer, or if something else is still
  * supplying power. Holding Back or plugging in USB reconnects it. */
 void battery_disconnect(void);
+/* Raw charger and gauge registers as text. out: at least 256 bytes. */
+void battery_describe(char *out);

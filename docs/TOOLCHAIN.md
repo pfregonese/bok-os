@@ -96,6 +96,8 @@ to install):
 ```
 tools/bok.py info
 tools/bok.py log
+tools/bok.py card             # file system, free space, errors
+tools/bok.py power            # charger and battery registers
 tools/bok.py get music/song.txt
 tools/bok.py put song.txt music/
 tools/bok.py screen picture.png
